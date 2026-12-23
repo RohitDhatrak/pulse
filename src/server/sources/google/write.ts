@@ -1,12 +1,12 @@
 // Logged entries as Google Health data points, in the shapes Google's guides show (docs/research/google-health-coverage.md,
 // "Writing"). Times go out as UTC instants with the zone's offset, so Google's civil times match the owner's clock.
 import type { LogData, LogType } from "@/lib/log";
-import { addDays, fromWall, localMidnight, utcOffsetS } from "../../time";
+import { addDays, fromWall, localMidnight, utcOffsetS, type Zone } from "../../time";
 
 const iso = (s: number) => new Date(s * 1000).toISOString().replace(".000Z", "Z");
-const offset = (s: number, tz: string) => `${utcOffsetS(s, tz)}s`;
-const sample = (s: number, tz: string) => ({ physicalTime: iso(s), utcOffset: offset(s, tz) });
-const interval = (start: number, end: number, tz: string) => ({
+const offset = (s: number, tz: Zone) => `${utcOffsetS(s, tz)}s`;
+const sample = (s: number, tz: Zone) => ({ physicalTime: iso(s), utcOffset: offset(s, tz) });
+const interval = (start: number, end: number, tz: Zone) => ({
   startTime: iso(start),
   startUtcOffset: offset(start, tz),
   endTime: iso(end),
@@ -14,7 +14,7 @@ const interval = (start: number, end: number, tz: string) => ({
 });
 
 /** The DataPoint body `dataPoints.create` takes for one logged entry at `ts` (unix seconds). */
-export function toDataPoint(type: LogType, data: unknown, ts: number, tz: string): Record<string, unknown> {
+export function toDataPoint(type: LogType, data: unknown, ts: number, tz: Zone): Record<string, unknown> {
   const d = data;
   switch (type) {
     case "hydration-log": {

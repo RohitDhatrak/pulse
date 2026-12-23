@@ -10,7 +10,7 @@ import { and, desc, eq, isNotNull, lte, max } from "drizzle-orm";
 import { dailyMetrics, dailyScores, dailyValues, healthRecords } from "../db/schema";
 import { minuteMeanHr, stressConfig } from "@/core/algorithms/stress";
 import { readHr, sampleRange } from "../samples";
-import { addDays, daysBetween, fractionalYears, localMidnight, wall } from "../time";
+import { addDays, daysBetween, fractionalYears, localMidnight, wall, type Zone } from "../time";
 import { zoneBounds, zoneNote, zoneRows } from "./strain";
 import { nightSeriesOf } from "./sleep";
 import { illnessRaised, VITAL_LABEL } from "./home";
@@ -545,7 +545,7 @@ export async function getStress(day: string, ctx: QueryCtx): Promise<StressVM> {
   };
 }
 
-function stressInsight(st: NonNullable<DayRow["stress"]>, tz: string) {
+function stressInsight(st: NonNullable<DayRow["stress"]>, tz: Zone) {
   const total = st.lowMin + st.mediumMin + st.highMin;
   const top = st.lowMin >= st.mediumMin && st.lowMin >= st.highMin ? "low" : st.mediumMin >= st.highMin ? "medium" : "high";
   const lead = `Most of your time was in ${top} stress.`;

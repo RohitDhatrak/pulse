@@ -2,7 +2,7 @@
 // from earlier days only) and returns its row; the few that feed later days push onto the fold.
 // stage2.ts calls them in a fixed order, which the pushes depend on.
 import type { ReasonCode } from "@/lib/reasons";
-import { addDays, fractionalYears, localMidnight, localMinutes, wholeYears } from "../time";
+import { addDays, fractionalYears, localMidnight, localMinutes, wholeYears, type Zone, utcOffsetS } from "../time";
 import { deviation, illnessWardZ, isTrusted, isUsable, nextHold, noHold, sigma } from "@/core/scoring/baselines";
 import { chargeDrivers, type ChargeDriver } from "@/core/scoring/drivers";
 import { forecast as recoveryForecast } from "@/core/scoring/forecast";
@@ -184,7 +184,7 @@ function nightOf(main: Session, segments: Segment[] | undefined, awakenings: num
 
 // ── Sleep ────────────────────────────────────────────────────────────────────
 
-export function scoreSleep(data: Data, inputs: Inputs, f: Fold, d: Day, tz: string): SleepRow {
+export function scoreSleep(data: Data, inputs: Inputs, f: Fold, d: Day, tz: Zone): SleepRow {
   const { day, main, naps, mainSession } = d;
   const recentNights = f.nights.slice(-28).map((n) => n.hours);
   // This morning's need is the one last night's plan used (version 40); before any plan, the median of earlier nights.
@@ -252,7 +252,7 @@ function wasAwakeAllNight(data: Data, f: Fold, d: Day): boolean {
 }
 
 /** SRI over the 7 nights ending on D: noon-to-noon periods, so tonight's sleep never counts toward today. */
-function sleepRegularity(data: Data, f: Fold, day: string, tz: string): number | null {
+function sleepRegularity(data: Data, f: Fold, day: string, tz: Zone): number | null {
   const noon = (d: string) => localMidnight(d, tz) + 12 * 3600;
   const windowStart = noon(addDays(day, -7));
   const sessions = [];
@@ -452,10 +452,13 @@ function priorTypicalSession(f: Fold): number | null {
 
 // ── Sleep Planner (tonight) ──────────────────────────────────────────────────
 
-export function scorePlanner(f: Fold, d: Day, sleep: SleepRow, tz: string) {
+export function scorePlanner(f: Fold, d: Day, sleep: SleepRow, tz: Zone) {
   const { day, main } = d;
   if (main) {
-    f.wakeNights.push({ day, wakeMin: localMinutes(main.end, tz), efficiency: main.efficiency });
+    // By the clock the person woke by: a wake at 07:03 stays 07:03 after a move, and the morning before a flight too.
+    const own = d.mainSession?.utcOffsetS;
+    const wakeMin = own == null || own === utcOffsetS(main.end, tz) ? localMinutes(main.end, tz) : Math.round((((main.end + own) % 86_400) + 86_400) % 86_400 / 60) % 1440;
+    f.wakeNights.push({ day, wakeMin, efficiency: main.efficiency });
     f.nights.push({ day, hours: main.asleepMin / 60 });
   }
   // Rises at once with your nights, falls at most needFallPerNightMin a night (version 40, audit S4). Only a learned

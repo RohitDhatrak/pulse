@@ -8,7 +8,7 @@ import { gzipSync } from "node:zlib";
 import { and, eq, lt } from "drizzle-orm";
 import type { Db } from "../../db";
 import { rawPayloads } from "../../db/schema";
-import { addDays, localDay, localMidnight, wall } from "../../time";
+import { addDays, localDay, localMidnight, wall, type Zone } from "../../time";
 import { DATA_TYPES, type DataType, type DataTypeId, type FilterMember } from "./catalogue";
 import { errorCode, FETCH_TIMEOUT_MS, getAccessToken, GoogleError, markRevoked, parseJson } from "./oauth";
 
@@ -27,7 +27,7 @@ const ROLLUP_MAX_DAYS = 14;
 // --- Local days ---------------------------------------------------------------------------------
 
 /** The first local midnight at or after `s`. */
-function ceilMidnight(s: number, tz: string): number {
+function ceilMidnight(s: number, tz: Zone): number {
   const m = localMidnight(localDay(s, tz), tz);
   return m >= s ? m : localMidnight(addDays(localDay(s, tz), 1), tz);
 }
@@ -35,7 +35,7 @@ function ceilMidnight(s: number, tz: string): number {
 export type TimeWindow = { start: number; end: number };
 
 /** Splits [from, to) at local midnights into windows of at most `maxDays` local days, with no gap or overlap. */
-export function localWindows(from: number, to: number, maxDays: number, tz: string): TimeWindow[] {
+export function localWindows(from: number, to: number, maxDays: number, tz: Zone): TimeWindow[] {
   const out: TimeWindow[] = [];
   let day = localDay(from, tz);
   for (let start = from; start < to; ) {
@@ -54,7 +54,7 @@ const civilDate = (day: string) => {
 };
 
 /** `<snake_type>.<member> >= X AND < Y`. Civil members are written in `tz`; `date` rounds the end up to a whole day. */
-export function buildFilter(type: DataTypeId, member: FilterMember, w: TimeWindow, tz: string): string {
+export function buildFilter(type: DataTypeId, member: FilterMember, w: TimeWindow, tz: Zone): string {
   const field = `${type.replaceAll("-", "_")}.${member}`;
   const [lo, hi] =
     member === "date"
@@ -143,7 +143,7 @@ export type ClientDeps = {
   /** Whose grant the requests use and whose archive the pages land in. */
   userId: number;
   google: { clientId: string; clientSecret: string };
-  timeZone: string;
+  timeZone: Zone;
   fetch?: typeof fetch;
   sleep?: (ms: number) => Promise<void>;
   /** Milliseconds. */

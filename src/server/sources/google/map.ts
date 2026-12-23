@@ -7,7 +7,7 @@
 import type { dailyMetrics, exercises, sleepSessions } from "../../db/schema";
 import type { DataTypeId } from "./catalogue";
 import type { ExtraKey } from "@/lib/extraMetrics";
-import { localDay } from "../../time";
+import { localDay, type Zone } from "../../time";
 
 type Obj = Record<string, unknown>;
 const isObj = (v: unknown): v is Obj => typeof v === "object" && v !== null && !Array.isArray(v);
@@ -34,6 +34,12 @@ const per = (v: number | null, d: number) => (v === null ? null : v / d);
 function secs(v: unknown): number | null {
   const ms = typeof v === "string" ? Date.parse(v) : NaN;
   return Number.isFinite(ms) ? Math.floor(ms / 1000) : null;
+}
+
+/** Seconds of a UTC offset Google sends as a duration ("19800s", "-18000s"); null when missing or out of range. */
+function offsetS(v: unknown): number | null {
+  const m = typeof v === "string" ? /^(-?\d+)(?:\.\d+)?s$/.exec(v) : null;
+  return m && Math.abs(Number(m[1])) <= 14 * 3600 ? Number(m[1]) : null;
 }
 
 /** `YYYY-MM-DD` from a civil `{year, month, day}` (numbers, or numeric strings). */
@@ -100,7 +106,7 @@ export type DailyType = keyof typeof DAILY;
 export const DAILY_TYPES = Object.keys(DAILY) as DailyType[];
 
 /** One row per local day. A `date` type uses its civil date; a sample type its sample's local day, latest wins. */
-export function mapDaily(type: DailyType, points: unknown[], tz: string): DailyRow[] {
+export function mapDaily(type: DailyType, points: unknown[], tz: Zone): DailyRow[] {
   const key = bodyKey(type);
   const byDay = new Map<string, { t: number; row: DailyRow }>();
   for (const p of points) {
@@ -262,7 +268,7 @@ const longest = (xs: SessionRow[]) =>
  * its summary minutes and gets no hypnogram. Brief awakenings likewise only on a staged session: proto3 omits an
  * empty list, so a staged night without one had none. An awakening we can't read is skipped on its own.
  */
-export function mapSleep(points: unknown[], tz: string): { sessions: SessionRow[]; segments: SegmentRow[]; awakenings: AwakeningRow[] } {
+export function mapSleep(points: unknown[], tz: Zone): { sessions: SessionRow[]; segments: SegmentRow[]; awakenings: AwakeningRow[] } {
   const sessions = new Map<string, { row: SessionRow; flag: unknown }>();
   const segments = new Map<string, SegmentRow[]>();
   const awakenings = new Map<string, AwakeningRow[]>();
@@ -272,6 +278,7 @@ export function mapSleep(points: unknown[], tz: string): { sessions: SessionRow[
     const end = secs(at(o, "interval.endTime"));
     if (!isObj(o) || start === null || end === null || end <= start) continue;
     const id = pointId(p, "sleep", start);
+    const endOffset = offsetS(at(o, "interval.endUtcOffset"));
     const stagesStatus = str(at(o, "metadata.stagesStatus"));
     const summary = at(o, "summary.stagesSummary");
     const minutesIn = (type: string) => {
@@ -282,7 +289,9 @@ export function mapSleep(points: unknown[], tz: string): { sessions: SessionRow[
       flag: at(o, "metadata.mainSleep"),
       row: {
         id,
-        day: localDay(end, tz),
+        // By the clock the person woke by, as Google dates that night's HRV; the profile's zone when Google sends none.
+        day: endOffset === null ? localDay(end, tz) : new Date((end + endOffset) * 1000).toISOString().slice(0, 10),
+        utcOffsetS: endOffset,
         startTs: start,
         endTs: end,
         isMain: false,
@@ -337,7 +346,7 @@ export function mapSleep(points: unknown[], tz: string): { sessions: SessionRow[
 }
 
 /** Exercises on their local start day. */
-export function mapExercises(points: unknown[], tz: string): ExerciseRow[] {
+export function mapExercises(points: unknown[], tz: Zone): ExerciseRow[] {
   const out = new Map<string, ExerciseRow>();
   for (const p of points) {
     const o = at(p, "exercise");
@@ -350,6 +359,7 @@ export function mapExercises(points: unknown[], tz: string): ExerciseRow[] {
       day: localDay(start, tz),
       startTs: start,
       endTs: end,
+      utcOffsetS: offsetS(at(o, "interval.startUtcOffset")),
       type: str(o.exerciseType) ?? "UNSPECIFIED",
       name: str(o.displayName),
       calories: num(at(o, "metricsSummary.caloriesKcal")),
@@ -422,7 +432,7 @@ export function mapHeight(points: unknown[]): { ts: number; cm: number } | null 
 export type HealthRecord = { id: string; kind: "ecg" | "irn"; ts: number; day: string; data: Record<string, unknown> };
 
 /** ECG readings and irregular rhythm notifications. The ECG waveform is never kept, only its result. */
-export function mapRecords(type: "electrocardiogram" | "irregular-rhythm-notification", points: unknown[], tz: string): HealthRecord[] {
+export function mapRecords(type: "electrocardiogram" | "irregular-rhythm-notification", points: unknown[], tz: Zone): HealthRecord[] {
   const out: HealthRecord[] = [];
   for (const p of points) {
     const o = at(p, bodyKey(type));

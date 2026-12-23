@@ -12,16 +12,16 @@
 // Each type runs on its own: a failure records the GoogleError's safe message (status and code,
 // never a body or token) in its sync_state row and the next type carries on. A chunk's rows and its
 // cursor commit in one transaction, so an interrupted backfill resumes where it stopped.
-import { and, eq, getTableColumns, getTableName, gte, inArray, isNotNull, lt, lte, sql } from "drizzle-orm";
+import { and, eq, getTableColumns, getTableName, gte, inArray, isNotNull, lt, lte, sql, type SQL } from "drizzle-orm";
 import type { PgColumn, PgTable } from "drizzle-orm/pg-core";
 import { getConfig } from "../../config";
 import { type Db, getDb, row } from "../../db";
 import { dailyMetrics, dailyValues, exercises, healthRecords, hrDays, intradayDirty, oauthTokens, sleepAwakenings, sleepSegments, sleepSessions, stepsDays, syncState } from "../../db/schema";
-import { getProfile } from "../../profile";
+import { userTimeZone } from "../../profile";
 import { mergeSamples } from "../../samples";
 import type { Source } from "../types";
 import { DATA_TYPES, type DataTypeId } from "./catalogue";
-import { addDays, localDay, localMidnight } from "../../time";
+import { addDays, localDay, localMidnight, type Zone, utcOffsetS } from "../../time";
 import { type ClientDeps, createGoogleClient, localWindows, pruneRawPayloads, type TimeWindow } from "./client";
 import {
   DAILY_TYPES,
@@ -267,7 +267,7 @@ async function sourceFor(userId: number) {
   const { google } = getConfig();
   if (!google) return null;
   const db = getDb();
-  const timeZone = (await getProfile(db, userId))?.timeZone ?? "UTC";
+  const timeZone = (await userTimeZone(db, userId)) ?? "UTC";
   return createGoogleSource({ db, google, timeZone });
 }
 
@@ -283,11 +283,11 @@ async function heartRate(client: Pick<ReturnType<typeof createGoogleClient>, "li
 }
 
 /** The exclusive civil end day for a window ending at `end`: the day after, unless `end` is a local midnight. */
-const dayAfter = (end: number, tz: string) =>
+const dayAfter = (end: number, tz: Zone) =>
   localMidnight(localDay(end, tz), tz) === end ? localDay(end, tz) : addDays(localDay(end, tz), 1);
 
 /** Local days a window touches. */
-const daysIn = (w: TimeWindow, tz: string) =>
+const daysIn = (w: TimeWindow, tz: Zone) =>
   Math.round((Date.parse(localDay(w.end - 1, tz)) - Date.parse(localDay(w.start, tz))) / 86_400_000) + 1;
 
 // --- Writes ---------------------------------------------------------------------------------------
@@ -323,7 +323,7 @@ async function upsert<T extends PgTable>(db: Db, table: T, key: string[], userId
   return out;
 }
 
-function writer(tz: string, userId: number) {
+function writer(tz: Zone, userId: number) {
   // Local midnight sits on a UTC quarter hour in every zone, so one lookup per 15 minutes is exact.
   const days = new Map<number, string>();
   const dayOf = (ts: number) => {
@@ -357,12 +357,12 @@ function writer(tz: string, userId: number) {
   }
 
   /** Deletes the user's rows of `table` with `col` in the window whose id Google did not return. Returns their days. */
-  async function prune(db: Db, table: typeof sleepSessions | typeof exercises, col: PgColumn, win: TimeWindow, returned: { id: string }[]) {
+  async function prune(db: Db, table: typeof sleepSessions | typeof exercises, col: PgColumn, win: TimeWindow, returned: { id: string }[], also?: SQL) {
     const keep = new Set(returned.map((r) => r.id));
     const held = await db
       .select({ id: table.id, day: table.day })
       .from(table)
-      .where(and(eq(table.userId, userId), gte(col, win.start), lt(col, win.end)));
+      .where(and(eq(table.userId, userId), gte(col, win.start), lt(col, win.end), also));
     const gone = held.filter((r) => !keep.has(r.id));
     if (!gone.length) return [];
     const ids = gone.map((r) => r.id);
@@ -471,9 +471,12 @@ function writer(tz: string, userId: number) {
         const rows = mapExercises(points, tz);
         const written = new Set((await upsert(db, exercises, ["id"], userId, rows)).map((r) => r.id as string));
         for (const e of rows) if (written.has(e.id)) dirty.add(e.day);
-        // The filter is on civil start time in the workout's own zone, so the window's first day proves nothing.
-        const sure = { start: win.start + CIVIL_MARGIN_S, end: win.end };
-        if (rows.length === points.length) for (const d of await prune(db, exercises, exercises.startTs, sure, rows)) dirty.add(d);
+        // The filter is on civil start time in the workout's own zone. Without a stored offset the window's first day proves nothing.
+        const civilFrom = win.start + utcOffsetS(win.start, tz);
+        const listed = sql`case when ${exercises.utcOffsetS} is null then ${exercises.startTs} >= ${win.start + CIVIL_MARGIN_S}
+          else ${exercises.startTs} + ${exercises.utcOffsetS} >= ${civilFrom} end`;
+        const wide = { start: win.start - CIVIL_MARGIN_S, end: win.end };
+        if (rows.length === points.length) for (const d of await prune(db, exercises, exercises.startTs, wide, rows, listed)) dirty.add(d);
         break;
       }
     }

@@ -10,7 +10,7 @@ import { ChartTooltip, ChartTooltipContent } from "@/components/ui/chart"
 import { Skeleton } from "@/components/ui/skeleton"
 import { EmptyState } from "@/components/shells/EmptyState"
 import { MetricState } from "@/components/shells/MetricState"
-import { useOptionalShellCalendar } from "@/components/shells/ShellStatus"
+import { useChartZone } from "@/components/shells/ShellStatus"
 import { ReasonPlaceholder } from "@/components/metrics/ReasonPlaceholder"
 import { AXIS, BandGradient, bandPaint, ChartFigure, FadeGradient, GlowDot, GRID, LINE_CURSOR, Pill, TOOLTIP_CLASS, TooltipLine, useSeriesAnimation, type Band } from "./ChartFrame"
 import { spanAreas } from "./IntradayHrChart"
@@ -29,7 +29,7 @@ export type EnergyBankChartProps = { data: Metric<EnergySeries> | null | undefin
 const BANDS: Band[] = [0, 34, 67].map((from) => ({ from, color: DATA_COLORS[recoveryColor(from)].css }))
 
 function Chart({ e }: { e: EnergySeries }) {
-  const tz = useOptionalShellCalendar()?.timeZone
+  const tz = useChartZone(e.points.at(-1)?.t)
   const anim = useSeriesAnimation()
   const id = React.useId().replace(/:/g, "")
   const data = e.points.map((p) => ({ x: p.t, all: p.value }))

@@ -1,3 +1,4 @@
+import { zoneOn } from "@/lib/timeZone"
 import Link from "next/link"
 import { activityHref } from "@/lib/url"
 import { cn } from "@/lib/utils"
@@ -69,7 +70,7 @@ export default async function ActivitiesPage({ searchParams }: PageProps<"/activ
             </nav>
           )}
           {groups.map((g) => (
-            <Day key={g.day} g={g} today={vm.today} timeZone={timeZone} />
+            <Day key={g.day} g={g} today={vm.today} timeZone={zoneOn(timeZone, g.day)} />
           ))}
           {!items.length && groups.length <= 1 && !vm.older && (
             <EmptyState body="No workouts in the last month. Workouts you record on your Fitbit or phone appear here after they sync." />

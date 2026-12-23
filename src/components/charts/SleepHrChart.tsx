@@ -9,7 +9,7 @@ import { ChartTooltip, ChartTooltipContent } from "@/components/ui/chart"
 import { Skeleton } from "@/components/ui/skeleton"
 import { EmptyState } from "@/components/shells/EmptyState"
 import { MetricState } from "@/components/shells/MetricState"
-import { useOptionalShellCalendar } from "@/components/shells/ShellStatus"
+import { useChartZone } from "@/components/shells/ShellStatus"
 import { ReasonPlaceholder } from "@/components/metrics/ReasonPlaceholder"
 import { AXIS, ChartFigure, GlowDot, GRID, LINE_CURSOR, Pill, TOOLTIP_CLASS, TooltipLine, useSeriesAnimation } from "./ChartFrame"
 
@@ -31,7 +31,7 @@ const H = "h-[180px]"
 const MIN = 60_000
 
 function Chart({ hr, highlight }: { hr: SleepHr; highlight?: { start: number; end: number }[] }) {
-  const tz = useOptionalShellCalendar()?.timeZone
+  const tz = useChartZone(hr.wake)
   const anim = useSeriesAnimation()
   const id = React.useId().replace(/:/g, "")
   const { bed, wake, points } = hr

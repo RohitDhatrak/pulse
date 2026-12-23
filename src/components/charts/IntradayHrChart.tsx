@@ -12,7 +12,7 @@ import { ChartTooltip, ChartTooltipContent } from "@/components/ui/chart"
 import { Skeleton } from "@/components/ui/skeleton"
 import { EmptyState } from "@/components/shells/EmptyState"
 import { MetricState } from "@/components/shells/MetricState"
-import { useOptionalShellCalendar } from "@/components/shells/ShellStatus"
+import { useChartZone } from "@/components/shells/ShellStatus"
 import { ReasonPlaceholder } from "@/components/metrics/ReasonPlaceholder"
 import { AXIS, BandGradient, bandPaint, ChartFigure, FadeGradient, GlowDot, GRID, LINE_CURSOR, TOOLTIP_CLASS, TooltipLine, useSeriesAnimation, type Band } from "./ChartFrame"
 import { ZONE_COLOR } from "./ZoneBars"
@@ -117,7 +117,7 @@ export function zoneStrips(zones: HrZone[] | undefined, domain: [number, number]
 }
 
 function Chart({ hr, variant }: { hr: HrSeries; variant: "day" | "activity" }) {
-  const tz = useOptionalShellCalendar()?.timeZone
+  const tz = useChartZone(hr.points.at(-1)?.t)
   const anim = useSeriesAnimation()
   const id = React.useId().replace(/:/g, "")
   const first = hr.points[0]?.t ?? 0

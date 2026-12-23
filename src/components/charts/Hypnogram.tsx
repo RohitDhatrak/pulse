@@ -9,7 +9,7 @@ import { ChartTooltip, ChartTooltipContent } from "@/components/ui/chart"
 import { Skeleton } from "@/components/ui/skeleton"
 import { EmptyState } from "@/components/shells/EmptyState"
 import { MetricState } from "@/components/shells/MetricState"
-import { useOptionalShellCalendar } from "@/components/shells/ShellStatus"
+import { useChartZone } from "@/components/shells/ShellStatus"
 import { ReasonPlaceholder } from "@/components/metrics/ReasonPlaceholder"
 import { AXIS, ChartFigure, GRID, LINE_CURSOR, TOOLTIP_CLASS, TooltipLine, useSeriesAnimation } from "./ChartFrame"
 
@@ -34,7 +34,7 @@ const LANE_STAGE: Stage[] = ["deep", "light", "rem", "awake"]
  * arrow keys (the chart is a tab stop) step through the stretches; the tooltip names the stage and its times.
  */
 export function HypnogramChart({ night }: { night: HypnogramNight }) {
-  const tz = useOptionalShellCalendar()?.timeZone
+  const tz = useChartZone(night.wake)
   const anim = useSeriesAnimation()
   const span = night.wake - night.bed
   // Hours between the bed and wake times: every other hour past 7 h, none within 24% of either end, so the bold end

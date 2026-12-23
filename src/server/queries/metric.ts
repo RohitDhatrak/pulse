@@ -1,6 +1,7 @@
 // A metric's own screen `/metric/[key]?d=&r=` (spec §11 MD1): one shell for every metric without a richer screen (the
 // day's value against its 30-day average, history over W / M / 6M / 1Y with the range's stats, where the number comes
 // from), plus the sections that make that metric useful, chosen per key below (docs/research/metric-detail-patterns.md).
+import { zoneOn } from "@/lib/timeZone";
 import type { BodyKey } from "@/lib/dashboard";
 import { EXTRA_KEYS, type ExtraKey } from "@/lib/extraMetrics";
 import { clock, DAY, formatDay, type FormatKey } from "@/lib/format";
@@ -487,7 +488,7 @@ async function hourly(s: SectionCtx, still: boolean): Promise<Extract<Section, {
   for (const m of mins) sums[Math.min(n - 1, Math.floor((m.ts - start) / 3600))] += m.steps;
   const total = s.rows.get(s.day)?.metrics?.steps;
   const scaled = total != null && total > 0 ? scaleToTotal(sums, total) : sums;
-  const hours = scaled.map((v, h) => ({ t: ms(start + h * 3600), label: clock(ms(start + h * 3600), s.ctx.timeZone), value: h > now ? null : v }));
+  const hours = scaled.map((v, h) => ({ t: ms(start + h * 3600), label: clock(ms(start + h * 3600), zoneOn(s.ctx.timeZone, s.day)), value: h > now ? null : v }));
   let gap: { from: number; to: number; minutes: number } | null = null;
   if (still) {
     // ponytail: daytime is 07:00-22:00 so a night's sleep never reads as sitting; sleep times would be exact with a band.

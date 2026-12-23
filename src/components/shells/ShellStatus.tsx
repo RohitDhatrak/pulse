@@ -2,6 +2,7 @@
 
 import * as React from "react"
 import { useRouter } from "next/navigation"
+import { type EarlierZone, zoneAt } from "@/lib/timeZone"
 
 /** Global shell state read by the headers, nav, sync status and ConnectionBanner (spec §4.2, D2). */
 export type ShellStatus = {
@@ -15,6 +16,8 @@ export type ShellStatus = {
   firstDay?: string
   /** IANA zone for clock times in client-rendered charts. */
   timeZone?: string
+  /** Zones lived in before, for the clock on earlier days' charts. */
+  earlierZones?: EarlierZone[]
   /** Consecutive worn days (Home header streak pill, spec §4.3); null or missing at 0. */
   streak?: { days: number; asOf: string } | null
   /** The avatar photo (src/server/avatar.ts); null draws the outline person icon. */
@@ -28,7 +31,7 @@ export type ShellStatus = {
 const Ctx = React.createContext<ShellStatus | null>(null)
 
 /** The calendar facts most components need: they change once a day, not on every sync. */
-export type ShellCalendar = Pick<ShellStatus, "today" | "firstDay" | "timeZone">
+export type ShellCalendar = Pick<ShellStatus, "today" | "firstDay" | "timeZone" | "earlierZones">
 const CalendarCtx = React.createContext<ShellCalendar | null>(null)
 
 /** How often the client asks `/status` while a sync or import runs. */
@@ -72,8 +75,9 @@ export function ShellStatusProvider({ value, live = false, children }: { value: 
     }
   }, [running, value, router])
 
-  const { today, firstDay, timeZone } = current
-  const calendar = React.useMemo(() => ({ today, firstDay, timeZone }), [today, firstDay, timeZone])
+  const { today, firstDay, timeZone, earlierZones } = current
+  const zonesKey = JSON.stringify(earlierZones)
+  const calendar = React.useMemo<ShellCalendar>(() => ({ today, firstDay, timeZone, earlierZones: zonesKey ? JSON.parse(zonesKey) : undefined }), [today, firstDay, timeZone, zonesKey])
   const key = JSON.stringify(current)
   // eslint-disable-next-line react-hooks/exhaustive-deps -- keyed on content: a new object with the same fields is the same status
   const status = React.useMemo(() => current, [key])
@@ -103,3 +107,10 @@ export function useShellCalendar() {
 
 /** Like useShellCalendar, for kit components that also render outside a shell (tests, gallery). */
 export const useOptionalShellCalendar = () => React.useContext(CalendarCtx)
+
+/** The IANA zone for clock times on a chart that ends at `ms`: the one in force then, after a time zone change. */
+export function useChartZone(ms: number | undefined) {
+  const c = React.useContext(CalendarCtx)
+  if (!c?.timeZone || !c.earlierZones?.length || ms === undefined || !Number.isFinite(ms)) return c?.timeZone
+  return zoneAt({ current: c.timeZone, earlier: c.earlierZones }, ms / 1000)
+}

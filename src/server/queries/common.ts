@@ -7,7 +7,7 @@ import { dailyMetrics, dailyScores, dailyValues, exercises, intradaySeries, slee
 import { redirect } from "next/navigation";
 import { cache } from "react";
 import { currentUser } from "../auth";
-import { getProfile, type Profile } from "../profile";
+import { getProfile, type Profile, zoneOf } from "../profile";
 import type {
   EnergyBankRow,
   FitnessRow,
@@ -26,14 +26,15 @@ import { activityKind, mergeDuplicateWorkouts } from "@/core/algorithms/workouts
 import { detectDeviceSwitch, type DeviceSwitch } from "@/core/deviceSwitch";
 import { toStrainScale } from "@/core/scoring/strain";
 import { stressLevel } from "@/lib/bands";
-import { addDays, localDay, localMidnight } from "../time";
+import { addDays, localDay, localMidnight, type Zone } from "../time";
 import type { ActivityKind, DayPoint, Metric, MetricTag, ReasonCode, SleepPlanVM, Span, TimelineItem, TimePoint } from "./types";
 
 export type QueryCtx = {
   db: Db;
   /** Whose data: every query filters on it. */
   userId: number;
-  timeZone: string;
+  /** For day bounds and clock times; `zoneOn(ctx.timeZone, day)` or `ctx.profile.timeZone` where one IANA name is needed. */
+  timeZone: Zone;
   profile: Profile;
   mode: "demo" | "google";
   /** Unix seconds. */
@@ -59,7 +60,7 @@ export async function ctxOf(db: Db, userId: number): Promise<QueryCtx> {
   const cfg = getConfig();
   const profile = await getProfile(db, userId);
   if (!profile) throw new Error("profile_missing");
-  return { db, userId, timeZone: profile.timeZone, profile, mode: cfg.dataSource === "google" ? "google" : "demo", now: Math.floor(Date.now() / 1000) };
+  return { db, userId, timeZone: zoneOf(profile), profile, mode: cfg.dataSource === "google" ? "google" : "demo", now: Math.floor(Date.now() / 1000) };
 }
 
 export const todayOf = (ctx: QueryCtx) => localDay(ctx.now, ctx.timeZone);

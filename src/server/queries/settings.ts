@@ -142,7 +142,8 @@ export async function getSettings(ctx: QueryCtx): Promise<SettingsVM> {
       sex: p.sex,
       maxHr: p.maxHr,
       maxHrSource: p.maxHrSource,
-      timeZone: ctx.timeZone,
+      timeZone: p.timeZone,
+      rezoned: !!p.earlierZones?.length,
       heightCm: p.heightCm,
     },
     version: APP_VERSION,
@@ -266,7 +267,8 @@ export async function getShellStatus(ctx: QueryCtx): Promise<ShellStatusVM> {
     ...(progress && { importProgress: progress }),
     today: todayOf(ctx),
     ...(first && { firstDay: first }),
-    timeZone: ctx.timeZone,
+    timeZone: ctx.profile.timeZone,
+    ...(ctx.profile.earlierZones?.length && { earlierZones: ctx.profile.earlierZones }),
     streak,
   };
 }

@@ -25,7 +25,7 @@ const FRAME = "xl:-ml-[144px] xl:has-data-[chats=closed]:pl-[76px] xl:has-data-[
 export default async function CoachPage({ searchParams }: { searchParams: Promise<{ c?: string; q?: string; brief?: string }> }) {
   await connection()
   const ctx = await userCtx()
-  const { db, userId, now, timeZone } = ctx
+  const { db, userId, now } = ctx
   if (!(await coachAccess(db, userId))) notFound()
   const [setup, { chats, next }, { c, q, brief }] = await Promise.all([coachSetup(db, userId), listChats(db, userId), searchParams])
 
@@ -54,7 +54,7 @@ export default async function CoachPage({ searchParams }: { searchParams: Promis
   const saved = c && /^[\w-]{8,64}$/.test(c) ? await loadChat(db, userId, c) : null
   const id = saved ? c! : randomUUID()
   const suggestions = await coachSuggestions(ctx)
-  const groups = groupChats(chats, now, timeZone)
+  const groups = groupChats(chats, now, ctx.profile.timeZone)
   const chatCount = groups.reduce((n, g) => n + g.chats.length, 0)
   return (
     <div className={FRAME}>

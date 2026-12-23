@@ -18,6 +18,7 @@ export type Session = {
   isMain: boolean;
   processed: boolean;
   stagesStatus: string | null;
+  utcOffsetS: number | null;
   asleepMin: number | null;
   awakeMin: number | null;
   deepMin: number | null;
@@ -89,7 +90,7 @@ export async function load(db: Db, { userId, timeZone: tz, dataFrom }: PipelineO
       .orderBy(m.day) as Promise<Metrics[]>,
     db
       .select({
-        id: s.id, day: s.day, startTs: s.startTs, endTs: s.endTs, isMain: s.isMain, processed: s.processed, stagesStatus: s.stagesStatus,
+        id: s.id, day: s.day, startTs: s.startTs, endTs: s.endTs, isMain: s.isMain, processed: s.processed, stagesStatus: s.stagesStatus, utcOffsetS: s.utcOffsetS,
         asleepMin: s.asleepMin, awakeMin: s.awakeMin, deepMin: s.deepMin, lightMin: s.lightMin, remMin: s.remMin,
       })
       .from(s)

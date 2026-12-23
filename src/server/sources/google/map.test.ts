@@ -200,6 +200,7 @@ describe("exercises", () => {
         name: "Run",
         calories: 410.5,
         distanceM: 6543,
+        utcOffsetS: 19800,
         source: "FITBIT",
       },
     ]);

@@ -8,7 +8,7 @@
 // Determinism: the same database gives byte-identical daily_scores, and writes only touch rows whose
 // JSON differs, so an unchanged recompute writes nothing.
 import { type Db, getDb, row, sql } from "../db";
-import { getProfile } from "../profile";
+import { getProfile, zoneOf } from "../profile";
 import { load } from "./data";
 import { stage1 } from "./stage1";
 import { stage2 } from "./stage2";
@@ -26,7 +26,7 @@ export async function recomputeIfNeeded(userId: number, changed: boolean): Promi
   // Scores need age and sex: before onboarding, sync keeps importing and scoring waits.
   const profile = await getProfile(db, userId);
   if (!profile) return;
-  await recompute(db, { userId, timeZone: profile.timeZone, profile, dataFrom: profile.dataFrom ?? null });
+  await recompute(db, { userId, timeZone: zoneOf(profile), profile, dataFrom: profile.dataFrom ?? null });
   console.info(`[pipeline] user ${userId} recomputed in ${lastRun.ms} ms (stage 1: ${lastRun.stage1Days.length} days)`);
 }
 

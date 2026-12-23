@@ -14,6 +14,6 @@ export default async function ChatsPage() {
   const { db, userId, now } = ctx
   if (!(await coachAccess(db, userId))) notFound()
   const { chats, next } = await listChats(db, userId)
-  const groups = groupChats(chats, now, ctx.timeZone)
+  const groups = groupChats(chats, now, ctx.profile.timeZone)
   return <DetailShell title="Chats" backHref="/coach" primary={<ChatList groups={groups} next={next} current={null} className="mx-auto w-full max-w-[640px]" />} />
 }

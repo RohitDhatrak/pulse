@@ -10,7 +10,7 @@ import { ChartTooltip, ChartTooltipContent } from "@/components/ui/chart"
 import { Skeleton } from "@/components/ui/skeleton"
 import { EmptyState } from "@/components/shells/EmptyState"
 import { MetricState } from "@/components/shells/MetricState"
-import { useOptionalShellCalendar } from "@/components/shells/ShellStatus"
+import { useChartZone } from "@/components/shells/ShellStatus"
 import { ReasonPlaceholder } from "@/components/metrics/ReasonPlaceholder"
 import { AXIS, BandGradient, bandPaint, ChartFigure, FadeGradient, GlowDot, GRID, LINE_CURSOR, TOOLTIP_CLASS, TooltipLine, useSeriesAnimation, type Band } from "./ChartFrame"
 import { spanAreas, type ChartSpan } from "./IntradayHrChart"
@@ -33,7 +33,7 @@ export type StressChartProps = {
 const BANDS: Band[] = (["low", "medium", "high"] as const).map((l, i) => ({ from: i, color: DATA_COLORS[STRESS_COLOR[l]].css }))
 
 function Chart({ s, variant }: { s: StressSeries; variant: "full" | "spark" }) {
-  const tz = useOptionalShellCalendar()?.timeZone
+  const tz = useChartZone(s.points.at(-1)?.t)
   const anim = useSeriesAnimation()
   const id = React.useId().replace(/:/g, "")
   const data = s.points.map((p) => ({ x: p.t, all: p.value }))

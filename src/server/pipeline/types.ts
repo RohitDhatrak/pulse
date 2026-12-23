@@ -1,4 +1,5 @@
 // Stored shapes: the daily_scores JSON columns the queries read, and the options both stages take.
+import { type Zone } from "../time";
 import type { ReasonCode } from "@/lib/reasons";
 import type { ChargeDriver } from "@/core/scoring/drivers";
 import type { RecoveryForecast } from "@/core/scoring/forecast";
@@ -158,7 +159,7 @@ export const SCORING_VERSION = 59;
 export type PipelineOptions = {
   /** Whose data: every read and write is scoped to this user. */
   userId: number;
-  timeZone: string;
+  timeZone: Zone;
   profile: { birthDate: string; sex: "male" | "female"; maxHr: number; heightCm?: number | null };
   /**
    * "Count my data from" (Settings, version 34): days before it are left out entirely, so every score, baseline,

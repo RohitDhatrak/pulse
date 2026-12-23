@@ -3,6 +3,7 @@
 //
 // Auth tables come from better-auth (`npx auth@latest generate` for the Drizzle adapter, serial ids). Every other
 // table belongs to one user: `user_id` leads its key and cascades when the account is deleted.
+import type { EarlierZone } from "@/lib/timeZone";
 import { relations } from "drizzle-orm";
 import { bigint, boolean, customType, foreignKey, date, doublePrecision, index, integer, jsonb, pgTable, primaryKey, serial, smallint, text, timestamp, unique } from "drizzle-orm/pg-core";
 
@@ -262,6 +263,8 @@ export const sleepSessions = pgTable(
     isMain: boolean("is_main").notNull(),
     processed: boolean("processed").notNull(),
     stagesStatus: text("stages_status"),
+    /** Google's `endUtcOffset`: the clock the person woke by. */
+    utcOffsetS: integer("utc_offset_s"),
     asleepMin: integer("asleep_min"),
     awakeMin: integer("awake_min"),
     deepMin: integer("deep_min"),
@@ -319,6 +322,8 @@ export const exercises = pgTable(
     name: text("name"),
     calories: real("calories"),
     distanceM: real("distance_m"),
+    /** Google's `startUtcOffset`. */
+    utcOffsetS: integer("utc_offset_s"),
     source: text("source").notNull(),
   },
   (t) => [primaryKey({ columns: [t.userId, t.id] }), index("exercises_day").on(t.userId, t.day)],
@@ -482,6 +487,8 @@ export const profile = pgTable("profile", {
   heightCm: real("height_cm"),
   /** IANA zone the person lives in: their days start at local midnight there. Chosen at onboarding. */
   timeZone: text("time_zone").notNull(),
+  /** Zones lived in before, oldest first (`EarlierZone` in server/time.ts). Null: `timeZone` applies to every day. */
+  earlierZones: jsonb("earlier_zones").$type<EarlierZone[]>(),
   /**
    * "Count my data from" (Settings): scores, baselines, charts and reports start on this local day, as if earlier days
    * didn't exist. Earlier data stays stored; clearing it brings them back. Null: everything counts.

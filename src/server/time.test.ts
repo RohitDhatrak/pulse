@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { addDays, daysBetween, fractionalYears, localDay, localMidnight, localMinutes, wall, wholeYears } from "./time";
+import { addDays, daysBetween, fractionalYears, localDay, localMidnight, localMinutes, wall, wholeYears, type Zone, zoneAfterChange } from "./time";
 
 describe("age", () => {
   it("whole years tick over on the birthday, not the day after", () => {
@@ -128,4 +128,51 @@ describe.skipIf(!process.env.PULSE_NIGHTLY)("local days in every zone (nightly)"
   it("holds the contract in every IANA zone", () => {
     for (const tz of Intl.supportedValuesOf("timeZone")) checkZone(tz);
   }, 300_000);
+});
+
+describe("a time zone change", () => {
+  const IN = "Asia/Kolkata";
+  const NY = "America/New_York";
+  const at = (iso: string) => Date.parse(iso) / 1000;
+  /** Every day starts where the one before ends, and every instant falls inside its own day. */
+  const check = (z: Zone, from: string, n: number) => {
+    const hours: number[] = [];
+    for (let i = 0; i < n; i++) {
+      const d = addDays(from, i);
+      const [a, b] = [localMidnight(d, z), localMidnight(addDays(d, 1), z)];
+      hours.push((b - a) / 3600);
+      for (const s of [a, a + 1, (a + b) / 2, b - 1]) expect(localDay(s, z), `${d} at ${new Date(s * 1000).toISOString()}`).toBe(d);
+      expect(localDay(a - 1, z)).toBe(addDays(d, -1));
+    }
+    return hours;
+  };
+
+  it.each([
+    ["west, before the new clock reaches today", IN, NY, "2026-11-10T08:00:00+05:30", "2026-11-10"],
+    ["west, in the evening", IN, NY, "2026-11-10T21:00:00+05:30", "2026-11-10"],
+    ["east, same date", NY, IN, "2026-11-10T09:00:00-05:00", "2026-11-10"],
+    ["east, already tomorrow there", NY, IN, "2026-11-10T20:00:00-05:00", "2026-11-11"],
+    ["across the date line", "Pacific/Kiritimati", "Pacific/Pago_Pago", "2026-11-10T12:00:00+14:00", "2026-11-10"],
+  ])("%s: no gap, no overlap, earlier days untouched", (_, from, to, now, today) => {
+    const z = zoneAfterChange(from, to, at(now));
+    expect(localDay(at(now), z)).toBe(today);
+    const hours = check(z, "2026-11-06", 9);
+    expect(Math.min(...hours)).toBeGreaterThan(12);
+    expect(Math.max(...hours)).toBeLessThan(50);
+    // Days already over in the old zone keep both midnights.
+    const last = addDays(localDay(at(now), from), -1);
+    for (const d of ["2026-11-06", addDays(last, -1), last]) expect(localMidnight(d, z)).toBe(localMidnight(d, from));
+    expect(localMidnight("2026-11-13", z)).toBe(localMidnight("2026-11-13", to));
+  });
+
+  it("there and back keeps both changes; changing back on the same day undoes it", () => {
+    const out = zoneAfterChange(IN, NY, at("2026-11-10T12:00:00+05:30"));
+    expect(zoneAfterChange(out, IN, at("2026-11-10T18:00:00+05:30"))).toBe(IN);
+    const back = zoneAfterChange(out, IN, at("2026-11-20T09:00:00-05:00"));
+    expect(back).toMatchObject({ current: IN, earlier: [{ timeZone: IN, until: "2026-11-10" }, { timeZone: NY, until: "2026-11-20" }] });
+    check(back, "2026-11-06", 20);
+    expect(localMidnight("2026-11-15", back)).toBe(localMidnight("2026-11-15", NY));
+    // Same day, somewhere else again: one change, not two.
+    expect(zoneAfterChange(out, "Europe/London", at("2026-11-10T18:00:00+05:30"))).toMatchObject({ current: "Europe/London", earlier: [{ timeZone: IN }] });
+  });
 });

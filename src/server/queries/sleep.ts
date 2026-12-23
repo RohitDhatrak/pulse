@@ -2,7 +2,7 @@ import { and, eq, inArray } from "drizzle-orm";
 import { sleepAwakenings, sleepSegments } from "../db/schema";
 import { readHr, readTenths } from "../samples";
 import { restorativeTargets } from "@/core/scoring/sleep";
-import { addDays, fractionalYears, localMinutes } from "../time";
+import { addDays, fractionalYears, localMinutes, type Zone } from "../time";
 import {
   type DayRow,
   finite,
@@ -229,12 +229,12 @@ export async function nightHrOf(ctx: QueryCtx, start: number, end: number): Prom
 }
 
 /** Bedtime as minutes from midnight, evening negative. */
-const bedMin = (start: number, tz: string) => {
+const bedMin = (start: number, tz: Zone) => {
   const m = localMinutes(start, tz);
   return m > 720 ? m - 1440 : m;
 };
 
-export function insightOf(rows: Map<string, DayRow>, day: string, tz: string): string | null {
+export function insightOf(rows: Map<string, DayRow>, day: string, tz: Zone): string | null {
   const row = rows.get(day);
   const perf = row?.sleep?.performance;
   const main = row?.sleep?.main;

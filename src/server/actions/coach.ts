@@ -106,7 +106,7 @@ export async function moreChatsAction(cursor: z.input<typeof Cursor>): Promise<A
   const ctx = await ctxOf(db, me.userId).catch(() => null);
   if (!ctx) return { ok: false, error: "Couldn’t load older chats." };
   const { chats, next } = await listChats(db, me.userId, c.data);
-  return { ok: true, data: { groups: groupChats(chats, ctx.now, ctx.timeZone), next } };
+  return { ok: true, data: { groups: groupChats(chats, ctx.now, ctx.profile.timeZone), next } };
 }
 
 export async function deleteChatAction(id: string): Promise<ActionResult> {

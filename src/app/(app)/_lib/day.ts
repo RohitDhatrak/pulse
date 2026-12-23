@@ -1,3 +1,4 @@
+import { zoneOn } from "@/lib/timeZone"
 import { redirect } from "next/navigation"
 import { parseDay, parseRange } from "@/lib/url"
 import { todayOf, userCtx } from "@/server/queries/common"
@@ -18,5 +19,5 @@ export async function pageDay(searchParams: SearchParams, path: string) {
     redirect(q.size ? `${path}?${q}` : path)
   }
   // The trend card is the reference app's "Weekly trends" while the range is W [latest-recovery-weekly-1].
-  return { d, today, timeZone: ctx.timeZone, weekly: parseRange(sp.r) === "w", ctx }
+  return { d, today, timeZone: zoneOn(ctx.timeZone, d), weekly: parseRange(sp.r) === "w", ctx }
 }

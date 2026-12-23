@@ -57,6 +57,13 @@
       "when": 1791636509835,
       "tag": "0007_lying_marrow",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1798030207809,
+      "tag": "0008_minor_loners",
+      "breakpoints": true
     }
   ]
 }

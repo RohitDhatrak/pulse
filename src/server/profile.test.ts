@@ -3,7 +3,7 @@ import { rows, sql } from "./db";
 import { dailyMetrics } from "./db/schema";
 import { dismissDeviceSwitch, getProfile, ProfileInput, saveProfile, setDataFrom } from "./profile";
 import { wholeYears } from "./time";
-import { addUser, freshDb, seeded, USER } from "./testing";
+import { addUser, freshDb, NOW, seeded, USER } from "./testing";
 
 const input = { birthDate: "1990-06-15", sex: "female", maxHr: null, heightCm: 165, timeZone: "Asia/Kolkata" } as const;
 
@@ -16,7 +16,7 @@ describe("profile", () => {
     const db = await freshDb();
     await saveProfile(db, USER, input);
     // Age 36 on 2026-10-02: 208 - 0.7 * 36 = 182.8
-    expect(await getProfile(db, USER, "2026-10-02")).toEqual({ birthDate: "1990-06-15", sex: "female", maxHr: 183, maxHrSource: "estimated", heightCm: 165, timeZone: "Asia/Kolkata", dataFrom: null, deviceSwitchDismissed: null });
+    expect(await getProfile(db, USER, "2026-10-02")).toEqual({ birthDate: "1990-06-15", sex: "female", maxHr: 183, maxHrSource: "estimated", heightCm: 165, timeZone: "Asia/Kolkata", earlierZones: null, dataFrom: null, deviceSwitchDismissed: null });
     // Birthday not reached yet, age 35: 183.5
     expect((await getProfile(db, USER, "2026-06-14"))!.maxHr).toBe(184);
     await saveProfile(db, USER, { ...input, maxHr: 190 });
@@ -50,8 +50,14 @@ describe("profile", () => {
     await db.execute(sql`delete from intraday_dirty`);
     expect(await saveProfile(db, USER, input)).toBe(false);
     expect(await dirty()).toBe(0);
-    expect(await saveProfile(db, USER, { ...input, timeZone: "UTC" })).toBe(true);
+    // A new zone counts from today on, so only today and yesterday are touched; "all" corrects the whole history.
+    expect(await saveProfile(db, USER, { ...input, timeZone: "UTC" }, NOW)).toBe(true);
+    expect(await dirty()).toBe(2);
+    expect(await getProfile(db, USER)).toMatchObject({ timeZone: "UTC", earlierZones: [{ until: "2026-10-02", timeZone: "Asia/Kolkata" }] });
+    expect(await saveProfile(db, USER, { ...input, timeZone: "UTC", zoneFrom: "all" }, NOW)).toBe(true);
     expect(await dirty()).toBe(days);
+    expect(await getProfile(db, USER)).toMatchObject({ timeZone: "UTC", earlierZones: null });
+    expect(await saveProfile(db, USER, { ...input, timeZone: "UTC", zoneFrom: "all" }, NOW)).toBe(false);
   });
 
   it("count my data from (version 34): set, change and clear it, each marking every day for recompute; the same value does nothing", async () => {
@@ -89,6 +95,7 @@ describe("profile", () => {
       maxHr: 185,
       heightCm: 178.5,
       timeZone: "UTC",
+      zoneFrom: "today",
     });
     for (const bad of [
       { ...input, birthDate: "15/06/1990" },

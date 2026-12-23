@@ -20,7 +20,7 @@ const base: SettingsVM = {
     { key: "sleep", label: "Sleep", lastSuccessAt: NOW - 3 * 3600_000, status: "stale", error: null },
     { key: "steps", label: "Steps", lastSuccessAt: null, status: "error", error: "HTTP 429" },
   ],
-  profile: { birthDate: "1990-01-01", age: 36, sex: "male", maxHr: 186, maxHrSource: "estimated", timeZone: "Asia/Kolkata", heightCm: null },
+  profile: { birthDate: "1990-01-01", age: 36, sex: "male", maxHr: 186, maxHrSource: "estimated", timeZone: "Asia/Kolkata", rezoned: false, heightCm: null },
   version: "0.1.0",
   scoringVersion: 2,
 }

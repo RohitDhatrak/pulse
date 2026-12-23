@@ -469,6 +469,22 @@ describe("google sync", () => {
       }
       expect(await names()).toEqual(["new-york"]);
     });
+
+    it("a workout deleted on the window's first day goes once its own offset is stored", async () => {
+      const { source, advance } = setup();
+      const from = Date.parse("2026-10-02T00:00:00+05:30");
+      const [gone, west] = [run("gone", from + 10 * H, 5.5), run("west", from - 5 * H, -4)];
+      data.exercise = [gone, west];
+      await source.pull(USER);
+      expect(await names()).toEqual(["gone", "west"]);
+      // 30 days on, the look-back starts on Oct 2: the first is listed and missing, the second starts on Oct 1 by its own clock.
+      data.exercise = [];
+      await db.update(oauthTokens).set({ expiresAt: NOW / 1000 + 90 * 86_400 });
+      await db.update(syncState).set({ syncedThrough: Date.parse("2026-11-01T06:00:00+05:30") / 1000 }).where(eq(syncState.type, "exercise"));
+      advance(30 * 24 * H);
+      await source.pull(USER);
+      expect(await names()).toEqual(["west"]);
+    });
   });
 
   describe("logged entries deleted at Google", () => {

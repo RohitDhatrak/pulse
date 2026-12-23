@@ -2,6 +2,7 @@
 // (src/lib/reasons.ts Metric, ZoneBars' ZoneRow, DriverList's DriverItem…), importing only types from the kit.
 // Conventions: instants are epoch **milliseconds** (as the kit's charts and cards take them), days are
 // local `YYYY-MM-DD`, Strain is on the reference app's 0–21 scale, and no number is ever NaN or ±Infinity.
+import type { EarlierZone } from "@/lib/timeZone";
 import type { DashboardKey } from "@/lib/dashboard";
 import type { FormatKey } from "@/lib/format";
 
@@ -487,6 +488,8 @@ export type ShellStatusVM = {
   today: string;
   firstDay?: string;
   timeZone?: string;
+  /** Zones lived in before, for the clock on earlier days' charts. */
+  earlierZones?: EarlierZone[];
   /** Consecutive worn days ending `asOf` (today, or yesterday early in the day); null at 0. */
   streak: { days: number; asOf: string } | null;
 };
@@ -501,7 +504,7 @@ export type SettingsVM = {
   };
   import: { done: number; total: number } | null;
   sync: { key: string; label: string; lastSuccessAt: number | null; status: "ok" | "stale" | "error" | "never"; error: string | null }[];
-  profile: { birthDate: string; age: number; sex: "male" | "female"; maxHr: number; maxHrSource: "set" | "estimated"; timeZone: string; heightCm: number | null };
+  profile: { birthDate: string; age: number; sex: "male" | "female"; maxHr: number; maxHrSource: "set" | "estimated"; timeZone: string; rezoned: boolean; heightCm: number | null };
   /** "Count my data from" (scoring version 34): the day, if set, and a device switch to suggest, if any. */
   dataFrom: { day: string | null; suggestion: { day: string; from: string; to: string } | null };
   version: string;

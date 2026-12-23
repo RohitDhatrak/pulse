@@ -1,3 +1,4 @@
+import { zoneOn } from "@/lib/timeZone"
 import { notFound } from "next/navigation"
 import { cn } from "@/lib/utils"
 import { clock, dayLabel, formatValue, hmm } from "@/lib/format"
@@ -25,7 +26,7 @@ export default async function ActivityPage({ params }: PageProps<"/activity/[id]
   const ctx = await userCtx()
   const vm = await getActivity(decodeURIComponent(id), ctx)
   if (!vm) notFound()
-  const { timeZone } = ctx
+  const zone = ctx.timeZone
   const today = todayOf(ctx)
 
   const Icon = ACTIVITY_ICON[vm.kind]
@@ -37,7 +38,7 @@ export default async function ActivityPage({ params }: PageProps<"/activity/[id]
   return (
     <DetailShell
       title={vm.name}
-      subtitle={`${dayLabel(vm.day, today)} ${clock(vm.start, timeZone)} to ${clock(vm.end, timeZone)}`}
+      subtitle={`${dayLabel(vm.day, today)} ${clock(vm.start, zoneOn(zone, vm.day))} to ${clock(vm.end, zoneOn(zone, vm.day))}`}
       align="start"
       titleIcon={<Icon />}
       backHref={dayHref("/strain", vm.day, today)}

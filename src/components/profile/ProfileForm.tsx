@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button"
 import { BirthDatePicker } from "./BirthDatePicker"
 import { canonicalZone, describeZone, TimeZoneCombobox } from "./TimeZoneCombobox"
 
-export type ProfileDefaults = { birthDate: string; sex: "male" | "female" | null; maxHr: number | null; heightCm: number | null; timeZone: string | null }
+export type ProfileDefaults = { birthDate: string; sex: "male" | "female" | null; maxHr: number | null; heightCm: number | null; timeZone: string | null; /** A zone change already applied "from today on". */ rezoned?: boolean }
 
 const noSubscribe = () => () => {}
 
@@ -34,6 +34,27 @@ function Field({ id, label, hint, error, optional, children }: { id: string; lab
           {hint}
         </p>
       )}
+    </div>
+  )
+}
+
+/** Two radios styled as a segmented control. */
+function Segmented({ name, options, defaultValue }: { name: string; options: [value: string, label: string][]; defaultValue: string | null }) {
+  return (
+    <div className="grid grid-cols-2 gap-1 rounded-[14px] bg-field p-1">
+      {options.map(([v, label]) => (
+        <label key={v} className="relative">
+          <input type="radio" name={name} value={v} defaultChecked={defaultValue === v} required className="peer sr-only" />
+          <span
+            className={cn(
+              "flex h-11 cursor-pointer items-center justify-center rounded-[10px] text-[15px] font-semibold text-foreground-secondary transition-[background-color,color,scale] duration-150 ease-standard select-none active:scale-[0.96]",
+              "peer-checked:bg-foreground peer-checked:text-background peer-focus-visible:ring-2 peer-focus-visible:ring-foreground/70",
+            )}
+          >
+            {label}
+          </span>
+        </label>
+      ))}
     </div>
   )
 }
@@ -77,21 +98,14 @@ export function ProfileForm({
 
       <fieldset className="flex flex-col gap-2" aria-describedby={f?.sex ? "sex-error" : "sex-hint"}>
         <legend className={cn(LABEL, "mb-2")}>Sex</legend>
-        <div className="grid grid-cols-2 gap-1 rounded-[14px] bg-field p-1">
-          {(["male", "female"] as const).map((v) => (
-            <label key={v} className="relative">
-              <input type="radio" name="sex" value={v} defaultChecked={defaults.sex === v} required className="peer sr-only" />
-              <span
-                className={cn(
-                  "flex h-11 cursor-pointer items-center justify-center rounded-[10px] text-[15px] font-semibold text-foreground-secondary transition-[background-color,color,scale] duration-150 ease-standard select-none active:scale-[0.96]",
-                  "peer-checked:bg-foreground peer-checked:text-background peer-focus-visible:ring-2 peer-focus-visible:ring-foreground/70",
-                )}
-              >
-                {v === "male" ? "Male" : "Female"}
-              </span>
-            </label>
-          ))}
-        </div>
+        <Segmented
+          name="sex"
+          defaultValue={defaults.sex}
+          options={[
+            ["male", "Male"],
+            ["female", "Female"],
+          ]}
+        />
         {f?.sex ? (
           <p id="sex-error" className={ERROR}>
             Choose one
@@ -123,6 +137,23 @@ export function ProfileForm({
             Change
           </Button>
         </div>
+      )}
+
+      {!onboarding && defaults.timeZone && (timeZone !== defaults.timeZone || defaults.rezoned) && (
+        <fieldset className="flex flex-col gap-2" aria-describedby="zoneFrom-hint">
+          <legend className={cn(LABEL, "mb-2")}>Use this time zone</legend>
+          <Segmented
+            name="zoneFrom"
+            defaultValue="today"
+            options={[
+              ["today", "From today on"],
+              ["all", "For all my history"],
+            ]}
+          />
+          <p id="zoneFrom-hint" className={HINT}>
+            From today on, if you moved: earlier days stay as they are. For all my history, if the old time zone was wrong: every day is scored again.
+          </p>
+        </fieldset>
       )}
 
       {!onboarding && (

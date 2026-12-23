@@ -229,7 +229,8 @@ list of what's wrong.
 | `APP_URL` | behind a proxy | The public URL |
 | `AVATAR_URL` | no | A default avatar photo; a user's Google photo or upload wins |
 
-Each user's time zone is set in onboarding and Settings › Profile, not in the environment.
+Each user's time zone is set in onboarding and Settings › Profile, not in the environment. After a move, change it there:
+it applies from that day on, and earlier days keep their old zone unless you choose "For all my history".
 
 ### Sharing the machine with other apps
 

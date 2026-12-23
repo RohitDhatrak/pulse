@@ -4,7 +4,7 @@ import { isTimeZone } from "@/lib/timeZone";
 import { and, eq } from "drizzle-orm";
 import { type Db, sql } from "./db";
 import { dailyValues, profile } from "./db/schema";
-import { wholeYears } from "./time";
+import { wholeYears, addDays, type EarlierZone, localDay, type Zone, zoneAfterChange } from "./time";
 
 export type Profile = {
   birthDate: string;
@@ -15,6 +15,8 @@ export type Profile = {
   heightCm: number | null;
   /** IANA zone: the person's days start at local midnight there. */
   timeZone: string;
+  /** Zones lived in before a change that applied "from today on"; `zoneOf` combines them. */
+  earlierZones?: EarlierZone[] | null;
   /** "Count my data from": the first local day that counts, or null for all of it. */
   dataFrom?: string | null;
   /** A device-switch suggestion the user dismissed (its day), so it isn't offered again. */
@@ -31,8 +33,14 @@ export const ProfileInput = z.object({
   maxHr: z.coerce.number().int().min(100, "Between 100 and 240").max(240, "Between 100 and 240").nullable(),
   heightCm: z.coerce.number().min(100, "Between 100 and 250 cm").max(250, "Between 100 and 250 cm").nullable(),
   timeZone: z.string().refine(isTimeZone, "Choose a time zone"),
+  /** What a new zone applies to: "today" (default) keeps earlier days as they were, "all" says it was always this one. */
+  zoneFrom: z.enum(["today", "all"]).default("today"),
 });
-export type ProfileInput = z.infer<typeof ProfileInput>;
+export type ProfileInput = z.input<typeof ProfileInput> & { maxHr: number | null; heightCm: number | null };
+
+/** The profile's zone for day bounds: the current one, plus any lived in before. */
+export const zoneOf = (p: { timeZone: string; earlierZones?: EarlierZone[] | null }): Zone =>
+  p.earlierZones?.length ? { current: p.timeZone, earlier: p.earlierZones } : p.timeZone;
 
 /**
  * The stored profile with max HR resolved, or null before onboarding. Max HR: the user's own wins; else Tanaka,
@@ -51,6 +59,7 @@ export async function getProfile(db: Db, userId: number, today = new Date().toIS
     // The user's own height wins; else the latest from Google (sync's `height` job).
     heightCm: height,
     timeZone: row.timeZone,
+    earlierZones: row.earlierZones,
     dataFrom: row.dataFrom,
     deviceSwitchDismissed: row.deviceSwitchDismissed,
   };
@@ -86,25 +95,39 @@ const googleHeight = async (db: Db, userId: number) => {
 };
 
 /**
- * Saves the profile and marks every day for recompute: zones, Strain, Pulse Age and fitness level all
- * depend on age, sex and max HR. Returns true when anything changed.
+ * Saves the profile. Age, sex, height and max HR feed every score, so changing one marks every day for recompute. A new
+ * time zone applies from today on: only today and yesterday are marked, and earlier days keep their bounds. With
+ * `zoneFrom: "all"` it replaces every zone before it and re-dates the stored sessions. Returns true when anything changed.
  */
 export async function saveProfile(db: Db, userId: number, input: ProfileInput, now = Math.floor(Date.now() / 1000)): Promise<boolean> {
-  const row = { ...input, updatedAt: now };
+  const { zoneFrom = "today", ...fields } = input;
   const [before] = await db.select().from(profile).where(eq(profile.userId, userId));
-  if (before && before.birthDate === row.birthDate && before.sex === row.sex && before.maxHr === row.maxHr && before.heightCm === row.heightCm && before.timeZone === row.timeZone) {
-    return false;
-  }
+  const all = zoneFrom === "all";
+  const zone = !before || all ? fields.timeZone : zoneAfterChange(zoneOf(before), fields.timeZone, now);
+  const earlierZones = typeof zone === "string" ? null : zone.earlier;
+  const row = { ...fields, earlierZones, updatedAt: now };
+  const same = before && before.birthDate === row.birthDate && before.sex === row.sex && before.maxHr === row.maxHr && before.heightCm === row.heightCm;
+  const rezoned = !!before && all && (before.timeZone !== row.timeZone || !!before.earlierZones?.length);
+  if (same && before.timeZone === row.timeZone && !rezoned) return false;
+  const from = same && !rezoned ? addDays(localDay(now, zone), -1) : null;
   await db.transaction(async (tx) => {
     await tx.insert(profile).values({ userId, ...row }).onConflictDoUpdate({ target: profile.userId, set: row });
+    if (rezoned) {
+      const day = (ts: string) => sql`to_char(to_timestamp(${sql.identifier(ts)}) at time zone ${row.timeZone}, 'YYYY-MM-DD')::date`;
+      await tx.execute(sql`update exercises set day = ${day("start_ts")} where user_id = ${userId}`);
+      await tx.execute(sql`update health_records set day = ${day("ts")} where user_id = ${userId}`);
+      // A sleep with Google's own offset is already on the day the person woke.
+      await tx.execute(sql`update sleep_sessions set day = ${day("end_ts")} where user_id = ${userId} and utc_offset_s is null`);
+    }
     await tx.execute(sql`insert into intraday_dirty (user_id, day)
-      select distinct user_id, day from daily_metrics where user_id = ${userId} on conflict do nothing`);
+      select distinct user_id, day from daily_metrics where user_id = ${userId} ${from ? sql`and day >= ${from}` : sql``} on conflict do nothing`);
+    if (from) await tx.execute(sql`insert into intraday_dirty (user_id, day) values (${userId}, ${from}) on conflict do nothing`);
   });
   return true;
 }
 
-/** The user's time zone alone (one cheap read), or null before onboarding. */
-export async function userTimeZone(db: Db, userId: number): Promise<string | null> {
-  const [r] = await db.select({ tz: profile.timeZone }).from(profile).where(eq(profile.userId, userId));
-  return r?.tz ?? null;
+/** The user's zone alone (one cheap read), or null before onboarding. */
+export async function userTimeZone(db: Db, userId: number): Promise<Zone | null> {
+  const [r] = await db.select({ timeZone: profile.timeZone, earlierZones: profile.earlierZones }).from(profile).where(eq(profile.userId, userId));
+  return r ? zoneOf(r) : null;
 }

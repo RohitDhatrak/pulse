@@ -4,7 +4,7 @@ import * as React from "react"
 import { Area, AreaChart, CartesianGrid, ReferenceDot, ReferenceLine, XAxis, YAxis } from "recharts"
 import { cn } from "@/lib/utils"
 import { clock } from "@/lib/format"
-import { useOptionalShellCalendar } from "@/components/shells/ShellStatus"
+import { useChartZone } from "@/components/shells/ShellStatus"
 import { CAPTION, LABEL } from "@/components/metrics/primitives"
 import { ChartTooltip, ChartTooltipContent } from "@/components/ui/chart"
 import { AXIS, ChartFigure, GlowDot, GRID, LINE_CURSOR, Pill, TOOLTIP_CLASS, TooltipLine, useSeriesAnimation } from "./ChartFrame"
@@ -36,7 +36,7 @@ const KIND = {
  * §7.8). HRV marks its high and says its median, which is Fitbit's nightly HRV; SpO2 marks its low.
  */
 export function NightLineChart({ kind, night, className }: NightLineChartProps) {
-  const tz = useOptionalShellCalendar()?.timeZone
+  const tz = useChartZone(night.points.at(-1)?.t)
   const anim = useSeriesAnimation()
   const id = React.useId().replace(/:/g, "")
   const k = KIND[kind]

@@ -7,9 +7,9 @@ import { currentUser, SIGNED_OUT } from "../auth";
 import { getConfig } from "../config";
 import { getDb } from "../db";
 import { deleteEntry, isReadable, logAccess, rereadFrom, saveEntries, type LogResult, type LogWriter, type NewEntry } from "../log";
-import { getProfile, userTimeZone } from "../profile";
+import { getProfile, userTimeZone, zoneOf } from "../profile";
 import { createGoogleClient } from "../sources/google/client";
-import { addDays, fromWall, localDay } from "../time";
+import { addDays, fromWall, localDay, type Zone } from "../time";
 import { requestSync } from "../worker";
 import type { ActionResult } from "./journal";
 
@@ -54,7 +54,7 @@ const MESSAGE: Record<Exclude<LogResult, { ok: true }>["reason"], string> = {
 };
 
 /** One Google client per action: it holds the rate limiter. Null in demo mode, where nothing leaves Pulse. */
-function writer(userId: number, timeZone: string): LogWriter | null {
+function writer(userId: number, timeZone: Zone): LogWriter | null {
   const { google } = getConfig();
   return google ? createGoogleClient({ db: getDb(), userId, google, timeZone }) : null;
 }
@@ -71,7 +71,7 @@ export async function logEntry(input: LogInput): Promise<ActionResult<{ demo: bo
   const { dataSource } = getConfig();
   const p = await getProfile(db, userId);
   if (!p) return { ok: false, error: "Finish setting up your profile first" };
-  const tz = p.timeZone;
+  const tz = zoneOf(p);
   const female = p.sex === "female";
   // Cycle tracking never exists on a male profile, whatever a request says.
   if (!female && (isCycleKind(v.kind) || (v.kind === "symptoms" && v.symptoms.some((s) => CYCLE_SYMPTOMS.has(s))))) {

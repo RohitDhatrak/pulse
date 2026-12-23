@@ -17,5 +17,5 @@ export async function GET(req: NextRequest) {
   const table = await dailyTable(ctx);
   return format === "csv"
     ? download(ctx, "daily", "csv", "text/csv; charset=utf-8", toCsv(table))
-    : download(ctx, "daily", "json", "application/json", JSON.stringify({ timeZone: ctx.timeZone, days: toObjects(table) }, null, 2));
+    : download(ctx, "daily", "json", "application/json", JSON.stringify({ timeZone: ctx.profile.timeZone, ...(ctx.profile.earlierZones?.length && { earlierZones: ctx.profile.earlierZones }), days: toObjects(table) }, null, 2));
 }

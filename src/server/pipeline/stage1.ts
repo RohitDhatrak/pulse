@@ -4,7 +4,7 @@ import { eq, sql } from "drizzle-orm";
 import type { Db } from "../db";
 import { dailyScores, intradayDirty } from "../db/schema";
 import { readHr, readSamples } from "../samples";
-import { addDays } from "../time";
+import { addDays, localMidnight, zoneOn } from "../time";
 import { hrRecovery } from "@/core/scoring/hrRecovery";
 import { sessionRestingHR } from "@/core/scoring/restingHr";
 import { nightSummary } from "@/core/scoring/sleep";
@@ -20,18 +20,21 @@ import { type PipelineOptions, SCORING_VERSION, type Stage1Activity, type Stage1
 const MASK_BASELINE: BaselineState = { baseline: 0, spread: 1, nValid: 1, nightsSinceUpdate: 0, status: "calibrating" };
 
 function stage1Key(data: Data, day: string, opts: PipelineOptions) {
+  const zone = zoneOn(opts.timeZone, day);
   const lo = data.dayStart(day);
   const hi = data.dayStart(addDays(day, 1));
   const main = data.mainOf.get(day);
   return sha(
     JSON.stringify([
       SCORING_VERSION,
-      opts.timeZone, // the day's bounds come from it
+      zone, // the day's bounds come from it
       opts.profile.maxHr,
       data.metrics.get(day)?.rhrBpm ?? null,
       main ? [main.id, main.startTs, main.endTs] : null,
       touching(data.sessions, lo, hi).map((s) => [s.id, s.startTs, s.endTs, s.isMain]),
       touching(data.exercises, lo, hi + 330).map((e) => [e.id, e.startTs, e.endTs, e.type, e.day]),
+      // A day that a zone change shortened or stretched.
+      ...(lo !== localMidnight(day, zone) || hi !== localMidnight(addDays(day, 1), zone) ? [lo, hi] : []),
     ]),
   );
 }

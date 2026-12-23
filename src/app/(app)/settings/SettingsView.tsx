@@ -248,7 +248,7 @@ export function Profile({ profile }: { profile: SettingsVM["profile"] }) {
       title="Profile"
       action={
         <EditProfileButton
-          defaults={{ birthDate: profile.birthDate, sex: profile.sex, maxHr: profile.maxHrSource === "set" ? profile.maxHr : null, heightCm: profile.heightCm, timeZone: profile.timeZone }}
+          defaults={{ birthDate: profile.birthDate, sex: profile.sex, maxHr: profile.maxHrSource === "set" ? profile.maxHr : null, heightCm: profile.heightCm, timeZone: profile.timeZone, rezoned: profile.rezoned }}
         />
       }
     >
@@ -260,7 +260,7 @@ export function Profile({ profile }: { profile: SettingsVM["profile"] }) {
           </div>
         ))}
       </dl>
-      <p className={cn(CAPTION, "mt-2")}>Your days start at midnight in your time zone. Edit changes it and recomputes your scores.</p>
+      <p className={cn(CAPTION, "mt-2")}>Your days start at midnight in your time zone. When you move, change it here: earlier days keep their old time zone.</p>
     </SectionShell>
   )
 }

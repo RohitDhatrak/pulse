@@ -1,6 +1,7 @@
 // The coach's tools: read-only, bound to the signed-in user's QueryCtx by closure (the model never names a user),
 // each a compact digest of an existing screen query. A metric without a value carries its reason code instead, so
 // the model can say "calibrating" rather than guess. No chart series, ids or raw payloads.
+import { zoneOn } from "@/lib/timeZone";
 import { tool, type InferToolOutput } from "ai";
 import { z } from "zod";
 import { trainingGuidance } from "@/core/algorithms/coaching";
@@ -41,7 +42,7 @@ async function dayOf(ctx: QueryCtx, day: string | undefined) {
 export async function sleepDigest(ctx: QueryCtx, day: string) {
   const s = await getSleep(day, ctx);
   return {
-    day, timeZone: ctx.timeZone,
+    day, timeZone: zoneOn(ctx.timeZone, day),
     performance: { ...num(s.performance), unit: "%" },
     asleepMinutes: num(s.hours.value ? { ...s.hours, value: s.hours.value.asleepMin } : { ...s.hours, value: null }),
     need: s.hoursVsNeed,
@@ -216,7 +217,7 @@ export function coachTools(ctx: QueryCtx, t: Texts = defaultTexts) {
       execute: async () => {
         const p = ctx.profile;
         const age = Math.floor((Date.parse(todayOf(ctx)) - Date.parse(p.birthDate)) / (365.2425 * 86_400_000));
-        return { age, sex: p.sex, maxHr: p.maxHr, timeZone: ctx.timeZone, firstDayWithData: await firstDay(ctx), today: todayOf(ctx), weekAgo: addDays(todayOf(ctx), -7) };
+        return { age, sex: p.sex, maxHr: p.maxHr, timeZone: p.timeZone, firstDayWithData: await firstDay(ctx), today: todayOf(ctx), weekAgo: addDays(todayOf(ctx), -7) };
       },
     }),
   };

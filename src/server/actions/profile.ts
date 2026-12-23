@@ -25,13 +25,14 @@ export async function saveProfileAction(_: ProfileFormState, form: FormData): Pr
     maxHr: optional(form.get("maxHr")),
     heightCm: optional(form.get("heightCm")),
     timeZone: form.get("timeZone") ?? undefined,
+    zoneFrom: form.get("zoneFrom") ?? undefined,
   });
   if (!r.success) {
     const fields: Partial<Record<keyof ProfileInput, string>> = {};
     for (const i of r.error.issues) fields[i.path[0] as keyof ProfileInput] ??= i.path[0] === "birthDate" && i.code !== "custom" ? "Enter your birth date" : i.message;
     return { ok: false, fields };
   }
-  // Every day is marked for recompute; the worker runs past its 5-minute gate so scores catch up now.
+  // The days it touches are marked for recompute; the worker runs past its 5-minute gate so scores catch up now.
   if (await saveProfile(getDb(), user.userId, r.data)) requestSync({ userId: user.userId, force: true });
   revalidatePath("/", "layout");
   if (form.get("onboarding") === "1") redirect("/");

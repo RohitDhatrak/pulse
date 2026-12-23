@@ -41,7 +41,7 @@ export async function getLog(ctx: QueryCtx): Promise<LogVM> {
       (e) => ctx.profile.sex === "female" || (e.type !== "menstrual-period" && e.type !== "ovulation-test"),
     ),
     today,
-    timeZone: ctx.timeZone,
+    timeZone: ctx.profile.timeZone,
     demo: ctx.mode === "demo",
   };
 }

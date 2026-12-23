@@ -8,7 +8,7 @@ import { loggedEntries, oauthTokens, syncState } from "./db/schema";
 import type { GoogleClient } from "./sources/google/client";
 import { GoogleError } from "./sources/google/oauth";
 import { toDataPoint } from "./sources/google/write";
-import { localDay, localMidnight } from "./time";
+import { localDay, localMidnight, type Zone } from "./time";
 
 /** `demo`: kept in Pulse only. `reconnect`: the grant lacks this type's write scope (or was revoked). */
 export type LogAccess = "demo" | "ok" | "reconnect" | "not_connected";
@@ -42,7 +42,7 @@ const failure = (e: unknown): LogResult => {
  * Writes each entry to Google (with `writer`; null keeps it local, as demo mode does), then stores it with the
  * name Google gave it. Entries go in order; one that fails stops the rest, and those already written stay.
  */
-export async function saveEntries(db: Db, userId: number, entries: NewEntry[], o: { tz: string; writer: LogWriter | null; now: number }): Promise<LogResult> {
+export async function saveEntries(db: Db, userId: number, entries: NewEntry[], o: { tz: Zone; writer: LogWriter | null; now: number }): Promise<LogResult> {
   for (const e of entries) {
     let googleName: string | null = null;
     try {
@@ -78,7 +78,7 @@ export async function deleteEntry(db: Db, userId: number, id: string, writer: Lo
  * further back would never reach the metrics. A run already going may put the cursor back; the first run of the next
  * day still re-reads 30 days.
  */
-export async function rereadFrom(db: Db, userId: number, type: LogType, day: string, tz: string): Promise<void> {
+export async function rereadFrom(db: Db, userId: number, type: LogType, day: string, tz: Zone): Promise<void> {
   const from = localMidnight(day, tz);
   await db
     .update(syncState)
