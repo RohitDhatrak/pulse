@@ -135,7 +135,7 @@ export default async function FitnessPage() {
               <p className={BODY}>{STATUS[tl.status].body}</p>
             </div>
           ) : (
-            <ReasonPlaceholder reason="calibrating" size="md" copy={NO_LOAD} />
+            <ReasonPlaceholder reason={vm.trainingLoad.reason} size="md" copy={vm.trainingLoad.reason === "calibrating" ? NO_LOAD : undefined} />
           )}
         </SectionShell>,
         <SectionShell key="ffs" variant="card" title="Fitness, fatigue and form">

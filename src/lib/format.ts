@@ -209,9 +209,12 @@ export function statSentence(o: {
   averageLabel?: string;
   dir?: DeltaDir;
   tone?: Tone;
+  /** A running total: names the average without comparing. */
+  soFar?: boolean;
 }) {
   let s = `${o.label} ${spoken(o.valueText, o.unit)}`;
-  if (o.averageText && o.averageText !== MISSING) {
+  if (o.averageText && o.averageText !== MISSING && o.soFar) s += ` so far, your ${o.averageLabel ?? "30-day average"} is ${o.averageText}`;
+  else if (o.averageText && o.averageText !== MISSING) {
     const rel = o.dir === "up" ? "above" : o.dir === "down" ? "below" : "in line with";
     s += `, ${rel} your ${o.averageLabel ?? "30-day average"} of ${o.averageText}`;
     if (o.tone) s += TONE_WORD[o.tone];

@@ -4,6 +4,7 @@ import { ChevronLeft, ChevronRight } from "lucide-react"
 import { cn } from "@/lib/utils"
 import type { DataColor } from "@/lib/bands"
 import { DAY, formatDay, formatValue, rangeLabel, type FormatKey } from "@/lib/format"
+import { reasonCopy } from "@/lib/reasons"
 import { dayHref } from "@/lib/url"
 import { getReport } from "@/server/queries/reports"
 import { latestReport } from "@/server/queries/home"
@@ -205,7 +206,7 @@ export default async function ReportPage({ params }: PageProps<"/reports/[period
               <p className="pt-2 text-[15px] leading-[22px] text-pretty text-foreground-secondary">{vm.trainingBalance.value.line}</p>
             </div>
           ) : (
-            <EmptyState body="Not enough data for a training balance." className="py-4" />
+            <EmptyState body={vm.trainingBalance.reason === "light_load" ? `${reasonCopy("light_load").long}.` : "Not enough data for a training balance."} className="py-4" />
           )}
         </SectionShell>,
         <SectionShell key="journal" variant="card" title="Top journal effects" className={vm.bestWorst ? "xl:col-span-2" : undefined} action={{ label: "View all", href: "/journal/insights" }}>

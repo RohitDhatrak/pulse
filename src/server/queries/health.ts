@@ -8,7 +8,7 @@ import { dayLabel, formatDay } from "@/lib/format";
 import { weekOf } from "@/lib/url";
 import { and, desc, eq, isNotNull, lte, max } from "drizzle-orm";
 import { dailyMetrics, dailyScores, dailyValues, healthRecords } from "../db/schema";
-import { minuteMeanHr } from "@/core/algorithms/stress";
+import { minuteMeanHr, stressConfig } from "@/core/algorithms/stress";
 import { readHr, sampleRange } from "../samples";
 import { addDays, daysBetween, fractionalYears, localMidnight, wall } from "../time";
 import { zoneBounds, zoneNote, zoneRows } from "./strain";
@@ -82,20 +82,20 @@ export async function getHealthHub(ctx: QueryCtx): Promise<HealthHubVM> {
   const prevHs = (await loadDays(ctx, prevDay, prevDay)).get(prevDay)?.healthspan;
   const prevPace = prevHs && prevHs.reason === null ? prevHs.paceOfAging : null;
   const st = row?.stress;
-  const sameDays = [7, 14, 21, 28].map((k) => rows.get(addDays(today, -k))?.stress?.highMin).filter(finite);
+  const sameDays = await sameWeekdays(ctx, rows, today, st?.latest?.ts);
   const tl = fit.trainingLoad.value;
   return {
     day: today,
     healthspan: hs.value ? ok({ pulseAge: hs.value.pulseAge, deltaYears: hs.value.deltaYears, pace: hs.value.pace, paceDelta: prevPace == null ? null : hs.value.pace - prevPace }, hs.provisional) : none(hs.reason ?? "no_data", hs.nightsLeft),
     monitor: monitor.count.value
-      ? ok({ vitals: monitor.vitals.map((v) => ({ key: v.key, short: v.short, status: v.status })), inRange: monitor.count.value.inRange, total: 5 })
+      ? ok({ vitals: monitor.vitals.map((v) => ({ key: v.key, short: v.short, status: v.status })), inRange: monitor.count.value.inRange, flagged: monitor.count.value.outOfRange, rated: monitor.vitals.filter((v) => v.status !== "no_data").length })
       : none(monitor.count.reason ?? "no_data"),
     stress:
       st && st.average != null
         ? ok(
             {
               highMin: st.highMin,
-              typicalHighMin: sameDays.length ? meanSd(sameDays).mean : null,
+              typicalHighMin: sameDays.length ? meanSd(sameDays.map((x) => x.highMin)).mean : null,
               weekday: formatDay(today, { weekday: "short" }),
               spark: minutePoints(stressSeries, dayStartOf(ctx, today), 2),
             },
@@ -107,6 +107,26 @@ export async function getHealthHub(ctx: QueryCtx): Promise<HealthHubVM> {
       : none("no_data"),
     heartRate,
   };
+}
+
+type LevelMinutes = { lowMin: number; mediumMin: number; highMin: number };
+
+/**
+ * Minutes per stress level on the 4 same weekdays before `day`. `untilTs`: only up to that time of day, so a morning
+ * is compared with mornings, not with whole days.
+ */
+async function sameWeekdays(ctx: QueryCtx, rows: Map<string, DayRow>, day: string, untilTs?: number): Promise<LevelMinutes[]> {
+  const days = [7, 14, 21, 28].map((k) => addDays(day, -k)).filter((d) => rows.get(d)?.stress?.average != null);
+  if (untilTs === undefined) return days.map((d) => rows.get(d)!.stress!);
+  const until = Math.floor((untilTs - dayStartOf(ctx, day)) / 60) + 1;
+  const series = await Promise.all(days.map((d) => loadSeries(ctx, d, "stress")));
+  return series.flatMap((xs) => {
+    const seen = xs?.slice(0, until).filter(finite);
+    if (!seen?.length) return [];
+    const highMin = seen.filter((v) => v >= stressConfig.highFrom).length;
+    const lowMin = seen.filter((v) => v < stressConfig.mediumFrom).length;
+    return [{ lowMin, mediumMin: seen.length - lowMin - highMin, highMin }];
+  });
 }
 
 /** The newest stored band reading, whenever it was. */
@@ -303,7 +323,7 @@ function healthspanInsight(pace: number, cs: HealthspanContribution[]) {
 const VITALS: { key: VitalKey; short: string; unit: string; signed?: boolean; pick: (r: DayRow) => number | null | undefined }[] = [
   { key: "resp", short: "Resp", unit: "rpm", pick: (r) => r.metrics?.respBpm },
   { key: "spo2", short: "SpO2", unit: "%", pick: (r) => r.metrics?.spo2Pct },
-  { key: "restingHr", short: "RHR", unit: "bpm", pick: (r) => r.metrics?.rhrBpm ?? r.sessionRhr },
+  { key: "restingHr", short: "RHR", unit: "bpm", pick: (r) => r.metrics?.rhrBpm },
   { key: "hrv", short: "HRV", unit: "ms", pick: (r) => r.metrics?.hrvMs },
   { key: "skinTempDev", short: "Temp", unit: "°C", signed: true, pick: (r) => r.recovery?.inputs.skinTempDev },
 ];
@@ -492,8 +512,8 @@ export async function getStress(day: string, ctx: QueryCtx): Promise<StressVM> {
   const st = row?.stress;
   const gauge = stressNow(row, isToday);
   const start = dayStartOf(ctx, day);
-  const sameStress = [7, 14, 21, 28].map((k) => rows.get(addDays(day, -k))?.stress).filter((x) => !!x && x.average != null);
-  const typicalOf = (pick: (x: NonNullable<DayRow["stress"]>) => number) => meanSd(sameStress.map((x) => pick(x!))).mean ?? 0;
+  const sameStress = await sameWeekdays(ctx, rows, day, isToday ? st?.latest?.ts : undefined);
+  const typicalOf = (pick: (x: LevelMinutes) => number) => meanSd(sameStress.map(pick)).mean ?? 0;
   const typical = sameStress.length ? typicalOf((x) => x.highMin) : null;
 
   const spans = daySpansOf(row, start, exs);

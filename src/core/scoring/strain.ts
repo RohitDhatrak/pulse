@@ -168,6 +168,10 @@ export function trimpToStrain(trimp: number, denominator = strainDenominator): n
   return rounded / 100.0;
 }
 
+/** trimpToStrain's inverse: the TRIMP that gives an Effort (0–100). */
+export const strainToTrimp = (effort: number, denominator = strainDenominator): number =>
+  effort > 0 ? Math.exp((effort / maxStrain) * Math.log(denominator)) - 1 : 0;
+
 /**
  * Effort 0–100 from a time-ordered HR series, or null when there is too little data (fewer than
  * minReadings and not minSparseReadings spanning minSpanSeconds) or maxHR ≤ restingHR.

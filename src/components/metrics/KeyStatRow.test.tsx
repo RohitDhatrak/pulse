@@ -32,6 +32,13 @@ describe("KeyStatRow", () => {
     expect(arrow(container)).toHaveAttribute("data-dir", "flat");
   });
 
+  it("a running total shows its average without an arrow or a verdict", () => {
+    const { container } = render(<KeyStatRow variant="row" label="Steps" metric={m(1200)} format="grouped" average={8000} sd={500} direction="up" soFar />);
+    expect(arrow(container)).toBeNull();
+    expect(screen.getByText("Steps 1,200 so far, your 30-day average is 8,000")).toBeInTheDocument();
+    expect(screen.getByText("8,000")).toBeInTheDocument();
+  });
+
   it("a reason shows -- and the short copy, without the average", () => {
     render(
       <KeyStatRow variant="row" label="Blood oxygen" metric={m(null, { reason: "band_not_worn" })} unit="%" format="int" average={97} direction="up" />,

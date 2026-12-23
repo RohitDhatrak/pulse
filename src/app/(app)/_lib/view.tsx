@@ -105,6 +105,7 @@ export function statProps(s: KeyStat, link?: { d: string; today: string }, icons
     average: s.average,
     sd: s.sd,
     direction: s.direction,
+    soFar: s.soFar,
     status: s.status,
     chip: s.chip,
     caption: s.caption,

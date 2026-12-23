@@ -45,6 +45,8 @@ export type KeyStat = {
   href?: string;
   /** Overrides the format the unit implies (extra metrics: `src/lib/extraMetrics.ts`). */
   format?: FormatKey;
+  /** Today's running total: shown beside its average, but not judged against it before the day is over. */
+  soFar?: boolean;
 };
 
 export type ZoneRow = {
@@ -310,7 +312,8 @@ export type HealthHubVM = {
   day: string;
   /** `paceDelta`: this week's Pace of Aging minus last week's; null without both. */
   healthspan: Metric<{ pulseAge: number; deltaYears: number; pace: number; paceDelta: number | null }>;
-  monitor: Metric<{ vitals: { key: VitalKey; short: string; status: Vital["status"] }[]; inRange: number; total: number }>;
+  monitor: Metric<{ vitals: { key: VitalKey; short: string; status: Vital["status"] }[]; inRange: number; flagged: number; /** Vitals with a reading and a range to judge it by. */ rated: number }>;
+  /** `typicalHighMin`: the last 4 same weekdays, up to the same minute of the day. */
   stress: Metric<{ highMin: number; typicalHighMin: number | null; /** Today’s weekday, short ("Mon"). */ weekday: string; spark: TimePoint[] }>;
   fitness: Metric<{ vo2max: number; category: string; percentile: number; acwr: number | null; acwrTone: ChipTone | null }>;
   /** The newest band reading (epoch ms), today or not. */

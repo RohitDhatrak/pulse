@@ -141,7 +141,9 @@ function Monitor({ m }: { m: HealthHubVM["monitor"] }) {
       )}
     >
       {(v) => {
-        const all = v.inRange === v.total
+        // Amber is for a vital out of range; one without a reading is only said.
+        const all = v.flagged === 0
+        const missing = VITAL_ORDER.length - v.rated
         return (
           <div className="space-y-4">
             {readings(v)}
@@ -150,7 +152,7 @@ function Monitor({ m }: { m: HealthHubVM["monitor"] }) {
                 {all ? <Check aria-hidden className="size-3.5" strokeWidth={3} /> : <TriangleAlert aria-hidden className="size-3" strokeWidth={2.5} />}
               </span>
               <span className="text-[15px] leading-[22px] tabular-nums">
-                {v.inRange}/{v.total} within range
+                {v.inRange}/{v.rated} within range{missing > 0 && `, ${missing} not checked`}
               </span>
             </div>
           </div>

@@ -1,7 +1,7 @@
 import type { Report } from "@/core/algorithms/reports";
 import { and, asc, desc, eq, gt, like, lt } from "drizzle-orm";
 import { journalTags, reports } from "../db/schema";
-import { finite, loadDays, none, ok, type QueryCtx, toStrain } from "./common";
+import { type DayRow, finite, loadDays, meanSd, none, ok, type QueryCtx, todayOf, toStrain } from "./common";
 import { latestReport } from "./home";
 import type { DriverItem, KeyStat, Metric, ReportVM, StackedSegment } from "./types";
 
@@ -25,11 +25,19 @@ const neighbour = async (ctx: QueryCtx, pattern: string, period: string, dir: -1
 };
 
 const BALANCE = {
-  LOAD_SWEET_SPOT: { status: "balanced", word: "Balanced", line: "Your strain matched your recovery most days." },
+  LOAD_SWEET_SPOT: { status: "balanced", word: "Balanced", line: "Your training load stayed close to your usual." },
   LOAD_BUILDING_FAST: { status: "overreaching", word: "Overreaching", line: "Your load rose faster than your body is used to. Watch your Recovery." },
   LOAD_SPIKING: { status: "overreaching", word: "Overreaching", line: "Your load jumped well above your usual. Injury and illness risk rise." },
   LOAD_RAMPING_DOWN: { status: "undertrained", word: "Undertrained", line: "Your load dropped below your usual. Fitness slowly fades if this lasts." },
 } as const;
+
+/** Average Strain of the period's finished days: in the current week or month today's is still adding up, so it stays out, as on Trends. */
+async function averageStrain(ctx: QueryCtx, r: Report, rows?: Map<string, DayRow>): Promise<number | null> {
+  const today = todayOf(ctx);
+  if (r.end < today || r.start > today) return r.averages.strain;
+  const days = rows ?? (await loadDays(ctx, r.start, today));
+  return meanSd([...days.values()].filter((d) => d.day < today && d.s1?.effort != null).map((d) => toStrain(d.s1!.effort!))).mean;
+}
 
 /** Reports `/reports/[period]` (spec §7.13); null for a period with no data. */
 export async function getReport(period: string, ctx: QueryCtx): Promise<ReportVM | null> {
@@ -55,8 +63,10 @@ export async function getReport(period: string, ctx: QueryCtx): Promise<ReportVM
     average: finite(prevV) ? prevV : null,
     direction,
   });
-  const a = r.averages;
+  const a = { ...r.averages, strain: await averageStrain(ctx, r, rows) };
   const pa = prevReport?.averages;
+  const strainDelta = a.strain != null && pa?.strain != null ? a.strain - pa.strain : null;
+  const today = todayOf(ctx);
 
   const bands: StackedSegment[] = [
     { key: "green", label: "Green (67-100%)", count: r.bands.green, color: "recovery-green" },
@@ -69,7 +79,7 @@ export async function getReport(period: string, ctx: QueryCtx): Promise<ReportVM
   let withTarget = 0;
   for (const row of rows.values()) {
     const t = row.strainTarget;
-    if (t?.reason === null && row.s1?.effort != null) {
+    if (t?.reason === null && row.s1?.effort != null && row.day !== today) {
       withTarget++;
       const s = toStrain(row.s1.effort);
       if (s >= t.low && s <= t.high) inTarget++;
@@ -104,7 +114,7 @@ export async function getReport(period: string, ctx: QueryCtx): Promise<ReportVM
     dials: [
       { key: "sleep", label: "Avg sleep", metric: avg(a.sleepPerf), delta: r.deltas.sleepPerf },
       { key: "recovery", label: "Avg recovery", metric: avg(a.recovery), delta: r.deltas.recovery },
-      { key: "strain", label: "Avg strain", metric: avg(a.strain), delta: r.deltas.strain },
+      { key: "strain", label: "Avg strain", metric: avg(a.strain), delta: strainDelta },
     ],
     insight: insightOf(r, word, inTarget, withTarget),
     bands: scored ? ok(bands) : none("no_data"),
@@ -177,7 +187,7 @@ export async function getReportArchive(ctx: QueryCtx): Promise<ReportArchiveVM> 
       end: r.end,
       partial: r.partial,
       recovery: finite(a.recovery) ? a.recovery : null,
-      strain: finite(a.strain) ? a.strain : null,
+      strain: await averageStrain(ctx, r),
       sleepPerf: finite(a.sleepPerf) ? a.sleepPerf : null,
     });
   }

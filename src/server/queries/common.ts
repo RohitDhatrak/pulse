@@ -90,7 +90,6 @@ export type DayRow = {
   day: string;
   s1: Stage1Day | null;
   activities: Stage1Activity[];
-  sessionRhr: number | null;
   recovery: RecoveryRow | null;
   sleep: SleepRow | null;
   trainingLoad: TrainingLoadRow | null;
@@ -156,7 +155,6 @@ export async function loadDays(ctx: QueryCtx, fromDay: string, to: string): Prom
         day: s.day,
         strain: s.strain,
         activities: s.activities,
-        sessionRhr: s.sessionRhrBpm,
         recovery: s.recovery,
         sleep: s.sleep,
         trainingLoad: s.trainingLoad,
@@ -208,7 +206,6 @@ export async function loadDays(ctx: QueryCtx, fromDay: string, to: string): Prom
       day: d,
       s1: (r?.strain as Stage1Day | null) ?? null,
       activities: (r?.activities as Stage1Activity[] | null) ?? [],
-      sessionRhr: r?.sessionRhr ?? null,
       recovery: (r?.recovery as RecoveryRow | null) ?? null,
       sleep: (r?.sleep as SleepRow | null) ?? null,
       trainingLoad: (r?.trainingLoad as TrainingLoadRow | null) ?? null,

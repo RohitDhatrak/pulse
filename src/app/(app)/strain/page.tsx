@@ -66,13 +66,17 @@ export default async function StrainPage({ searchParams }: PageProps<"/strain">)
               <KeyStatRow key={k.key} variant="row" {...statProps(k, { d, today })} />
             ))}
           </div>
-          <p className={cn(LEGEND, "flex items-center gap-2")}>
-            <span className="inline-flex items-center gap-1">
-              <DeltaMark dir="up" tone="good" />
-              <DeltaMark dir="down" tone="bad" />
-            </span>
-            Today vs. prior 30 days
-          </p>
+          {vm.isToday ? (
+            <p className={LEGEND}>So far today, with your 30-day average</p>
+          ) : (
+            <p className={cn(LEGEND, "flex items-center gap-2")}>
+              <span className="inline-flex items-center gap-1">
+                <DeltaMark dir="up" tone="good" />
+                <DeltaMark dir="down" tone="bad" />
+              </span>
+              This day vs. prior 30 days
+            </p>
+          )}
         </Card>
       }
       insight={vm.coach && <InsightCard body={vm.coach} action={{ label: "Plan tonight’s sleep", href: dayHref("/sleep#planner", d, today) }} />}

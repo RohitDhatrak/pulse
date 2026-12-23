@@ -27,6 +27,8 @@ export type KeyStatRowProps = {
   average?: number | null
   /** Spoken name of the comparison; default "30-day average". */
   averageLabel?: string
+  /** Today's running total: the average is shown, without an arrow or a good/bad tone. */
+  soFar?: boolean
   /** Good direction for the arrow tone; "none" hides the arrow (Strain Target, stage rows). */
   direction: GoodDirection | "none"
   sd?: number
@@ -62,8 +64,8 @@ const LOADING: Computed = { valueText: "", loading: true }
 function compute(p: KeyStatRowProps, value: number | null, meta?: MetricMeta, reason?: ReasonCode): Computed {
   if (value === null) return { valueText: MISSING, reason: reasonCopy(reason, meta?.nightsLeft).short }
   const avg = p.average ?? null
-  const t = avg !== null && p.direction !== "none" ? deltaTone(p.direction, value, avg, p.sd) : undefined
-  const diff = avg !== null ? value - avg : null
+  const t = avg !== null && p.direction !== "none" && !p.soFar ? deltaTone(p.direction, value, avg, p.sd) : undefined
+  const diff = avg !== null && !p.soFar ? value - avg : null
   const diffText = diff === null || formatValue(p.format, Math.abs(diff)) === formatValue(p.format, 0) ? undefined : `${diff > 0 ? "+" : "\u2212"}${formatValue(p.format, Math.abs(diff))}`
   return { valueText: formatValue(p.format, value), avgText: avg !== null ? formatValue(p.format, avg) : undefined, diffText, dir: t?.dir, tone: t?.tone, meta }
 }
@@ -106,7 +108,7 @@ function Row({ p, c }: { p: KeyStatRowProps; c: Computed }) {
     ? ""
     : c.reason
       ? `${p.label}: ${c.reason}`
-      : statSentence({ label: p.label, valueText: c.valueText, unit: p.unit, averageText: c.avgText, averageLabel: p.averageLabel, dir: c.dir, tone: c.tone })
+      : statSentence({ label: p.label, valueText: c.valueText, unit: p.unit, averageText: c.avgText, averageLabel: p.averageLabel, dir: c.dir, tone: c.tone, soFar: p.soFar })
   return (
     <Frame p={c.loading ? { ...p, href: undefined, onSelect: undefined } : p} sentence={sentence} className={rowClass(p)}>
       <span aria-hidden className="contents">
@@ -150,7 +152,7 @@ function Tile({ p, c }: { p: KeyStatRowProps; c: Computed }) {
     : c.reason
     ? `${p.label}: ${c.reason}`
     : [
-        statSentence({ label: p.label, valueText: c.valueText, unit: p.unit, averageText: p.chip ? undefined : c.avgText, averageLabel: p.averageLabel, dir: c.dir, tone: c.tone }),
+        statSentence({ label: p.label, valueText: c.valueText, unit: p.unit, averageText: p.chip ? undefined : c.avgText, averageLabel: p.averageLabel, dir: c.dir, tone: c.tone, soFar: p.soFar }),
         p.chip?.text,
       ]
         .filter(Boolean)
