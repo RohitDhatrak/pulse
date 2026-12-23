@@ -598,10 +598,10 @@
 }.kit .bg-strain{background-color: var(--strain);}
 .kit .bg-stress-high{background-color: var(--stress-high);}
 .kit .bg-stress-low{background-color: var(--stress-low);}
-.kit .bg-stress-medium{background-color: var(--stress-medium);}
-.kit .bg-stress-medium\/15{background-color: var(--stress-medium);}
-@supports (color: color-mix(in lab, red, red)){.kit .bg-stress-medium\/15{background-color: color-mix(in oklab, var(--stress-medium) 15%, transparent);}
-}.kit .bg-transparent{background-color: rgba(0, 0, 0, 0);}
+.kit .bg-stress-low\/15{background-color: var(--stress-low);}
+@supports (color: color-mix(in lab, red, red)){.kit .bg-stress-low\/15{background-color: color-mix(in oklab, var(--stress-low) 15%, transparent);}
+}.kit .bg-stress-medium{background-color: var(--stress-medium);}
+.kit .bg-transparent{background-color: rgba(0, 0, 0, 0);}
 .kit .bg-warning{background-color: var(--warning);}
 .kit .bg-warning\/15{background-color: var(--warning);}
 @supports (color: color-mix(in lab, red, red)){.kit .bg-warning\/15{background-color: color-mix(in oklab, var(--warning) 15%, transparent);}
@@ -766,7 +766,7 @@
 .kit .text-popover-foreground{color: var(--popover-foreground);}
 .kit .text-primary-foreground{color: var(--primary-foreground);}
 .kit .text-secondary-foreground{color: var(--secondary-foreground);}
-.kit .text-stress-medium{color: var(--stress-medium);}
+.kit .text-stress-low{color: var(--stress-low);}
 .kit .text-warning{color: var(--warning);}
 .kit .uppercase{text-transform: uppercase;}
 .kit .tabular-nums{--tw-numeric-spacing: tabular-nums; font-variant-numeric: var(--tw-ordinal, ) var(--tw-slashed-zero, ) var(--tw-numeric-figure, ) var(--tw-numeric-spacing, ) var(--tw-numeric-fraction, );}
