@@ -142,6 +142,17 @@ export const healthspanConfig = {
    */
   paceShrinkDays: 60,
   /**
+   * Pace counts only the change beyond this many times your own usual variation (version 62, *tunable*): how far your
+   * 30-day age gap wandered over the earlier months. Without it, unchanged habits read outside 0.9–1.1 in 68 % of
+   * resampled histories; 1.2 sat on the 15 % aimed for, 1.6 hid new habits.
+   */
+  paceNoiseK: 1.3,
+  /** Usual variation, in years, before your own is known, and how many earlier windows it counts as (*tunable*). */
+  paceNoiseYears: 1,
+  paceNoisePrior: 12,
+  /** Earlier 30-day windows are read this many days apart. */
+  paceNoiseStepDays: 7,
+  /**
    * Strength's ln HR is weighted n / (n + this) for n logged strength workouts in the 6 months (version 29). The
    * reference (40 min/week) is the curve's nadir, so the term can only add years, and every worn day after the first
    * log counts as 0 without one: a single logged session added about 1.5 years, then fell away overnight 180 days
@@ -500,6 +511,22 @@ export function healthspan(days: HealthspanDay[], profile: HealthspanProfile, as
   const b = deltaAge(short, ctx);
   if (!a || !b) return null;
 
+  // The person's usual variation (version 62): the spread of the 30-day age gap over windows ending each earlier week,
+  // none overlapping the current 30 days. Overlapping neighbours aren't independent, so few of them count for little.
+  const past: number[] = [];
+  for (let end = thirtyFrom - 1; end - cfg.paceWindowDays + 1 >= sixFrom; end -= cfg.paceNoiseStepDays) {
+    const from = end - cfg.paceWindowDays + 1;
+    const w = six.filter((d) => d.e >= from && d.e <= end);
+    if (w.filter((d) => d.zone13Min != null).length < cfg.paceMinActivityDays) continue;
+    const y = deltaAge({ ...long, ...paceActivity(long, windowTerms(w, from, end, ctx)) }, ctx);
+    if (y) past.push(y.years);
+  }
+  const m = past.reduce((x, y) => x + y, 0) / (past.length || 1);
+  const ss = past.reduce((x, y) => x + (y - m) ** 2, 0);
+  const usual = Math.sqrt((ss + cfg.paceNoisePrior * cfg.paceNoiseYears ** 2) / (Math.max(0, past.length - 1) + cfg.paceNoisePrior));
+  const change = b.years - a.years;
+  const beyond = Math.sign(change) * Math.max(0, Math.abs(change) - cfg.paceNoiseK * usual);
+
   const daily = daily6 != null;
   const deltaYears = clamp(a.years, -cfg.clampYears, cfg.clampYears);
   const withData = six.filter(hasInput);
@@ -508,7 +535,7 @@ export function healthspan(days: HealthspanDay[], profile: HealthspanProfile, as
     pulseAge: profile.age + deltaYears,
     deltaYears,
     // Unclamped deltas, so a change still shows while Pulse Age sits at the clamp.
-    paceOfAging: clamp(1 + (b.years - a.years) / cfg.paceScaleYears, cfg.paceMin, cfg.paceMax),
+    paceOfAging: clamp(1 + beyond / cfg.paceScaleYears, cfg.paceMin, cfg.paceMax),
     contributions: a.contributions,
     vo2maxSource: n && daily ? "blend" : n ? "run" : daily ? "daily" : null,
     vo2maxRuns: n,

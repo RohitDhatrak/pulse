@@ -272,7 +272,7 @@ export const SCORE_DOCS: ScoreDoc[] = [
         title: "How it is weighted",
         paragraphs: [
           "Each input maps to a change in mortality risk from a published study. The changes are added, shrunk by 25% for overlap, and turned into years on the rule that mortality risk doubles about every 8\u00a0years. Activity is scored week by week (every 7-day stretch) and averaged, so a few inactive weeks show up straight away. A missing input counts as a typical person of your age and sex. Steps and time in zones 1-3 both measure how active you are, so when both fall short only the larger shortfall counts. A resting heart rate of 70\u00a0bpm, all else at reference, adds about 0.75\u00a0years.",
-          "Pace of Aging repeats this for your last 30\u00a0days: 1 + (30-day years − 6-month years) ÷ 5. Activity only counts in it with 14 or more of those days worn 10\u00a0hours or more while awake, and a partly worn month counts for less, so a few days of wear can’t swing it.",
+          "Pace of Aging repeats this for your last 30\u00a0days: 1 + (30-day years − 6-month years) ÷ 5. Only the part of the change beyond your own usual month-to-month variation counts, so ordinary ups and downs read as 1.0x and a new habit takes about a month to show. Activity only counts in it with 14 or more of those days worn 10\u00a0hours or more while awake, and a partly worn month counts for less, so a few days of wear can’t swing it.",
         ],
       },
       {

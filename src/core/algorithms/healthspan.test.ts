@@ -234,11 +234,11 @@ describe("VO2max: run readings blended with daily estimates by count (SCORING_VE
       run(series(180, (ago) => ({ vo2maxDaily: ago < 30 ? null : daily, vo2maxRun: runs[ago] ?? null })));
 
     it.each([48, 32])("an older run of %i: fitness unchanged, Pace stays 1.0 (v54: 0.74-ish / above 1)", (reading) => {
-      expect(gap({ 150: reading }).paceOfAging).toBeCloseTo(1, 10);
+      expect(raw(() => gap({ 150: reading })).paceOfAging).toBeCloseTo(1, 10);
     });
 
     it("a run inside the gap still moves Pace, calibrated like the 6 months", () => {
-      const r = gap({ 150: 44, 10: 52 });
+      const r = raw(() => gap({ 150: 44, 10: 52 }));
       const share = 2 / (2 + healthspanConfig.vo2maxRunPrior);
       const long = daily + share * ((44 + 52) / 2 - daily); // the 6 months: daily6 + share · (run mean − daily6)
       const short = daily + share * (52 - daily); // the 30 days: daily6 stands in, calibrated by the recent run
@@ -417,6 +417,24 @@ describe("steps and zones 1–3 count once", () => {
   });
 });
 
+/** Runs `f` without version 62's allowance for usual variation, for changes smaller than it. */
+function raw<T>(f: () => T): T {
+  const keep = healthspanConfig.paceNoiseK;
+  healthspanConfig.paceNoiseK = 0;
+  try {
+    return f();
+  } finally {
+    healthspanConfig.paceNoiseK = keep;
+  }
+}
+
+/** Pace for a change in years after flat months: 18 earlier windows without spread, so only the default variation. */
+const paceAfterFlat = (change: number) => {
+  const c = healthspanConfig;
+  const usual = Math.sqrt((c.paceNoisePrior * c.paceNoiseYears ** 2) / (17 + c.paceNoisePrior));
+  return 1 + (Math.sign(change) * Math.max(0, Math.abs(change) - c.paceNoiseK * usual)) / c.paceScaleYears;
+};
+
 describe("Pace of Aging", () => {
   it("flat inputs give 1.0", () => {
     expect(run(series(180, () => ({ restingHr: 68, steps: 7000 }))).paceOfAging).toBeCloseTo(1, 10);
@@ -430,8 +448,26 @@ describe("Pace of Aging", () => {
   it("improving the last 30 days gives < 1, worsening gives > 1", () => {
     const better = run(series(180, (ago) => ({ restingHr: ago < 30 ? 50 : 60 })));
     // 6-month mean 58.33 bpm vs 30-day 50 bpm.
-    expect(better.paceOfAging).toBeCloseTo(1 + (years(-Math.log(1.09)) - years((-10 / 60) * Math.log(1.09))) / 5, 10);
-    expect(run(series(180, (ago) => ({ restingHr: ago < 30 ? 75 : 60 }))).paceOfAging).toBeGreaterThan(1);
+    expect(better.paceOfAging).toBeCloseTo(paceAfterFlat(years(-Math.log(1.09)) - years((-10 / 60) * Math.log(1.09))), 10);
+    const worse = (hr: number) => run(series(180, (ago) => ({ restingHr: ago < 30 ? hr : 60 }))).paceOfAging;
+    expect(worse(80)).toBeGreaterThan(1.05);
+    expect(worse(61)).toBe(1); // 0.1 years: inside anyone's usual variation (version 62)
+  });
+
+  it("the same recent change moves Pace less for someone whose months always varied (version 62)", () => {
+    // Resting HR 60 ± swing by month before the last 30 days, then 85.
+    const after = (swing: number) =>
+      run(series(180, (ago) => ({ restingHr: ago < 30 ? 85 : 60 + (Math.floor(ago / 30) % 2 ? swing : -swing) }))).paceOfAging;
+    expect(after(0)).toBeGreaterThan(after(8) + 0.03);
+    expect(after(8)).toBeGreaterThanOrEqual(1);
+  });
+
+  it("Pulse Age doesn't depend on the variation settings", () => {
+    const days = series(180, (ago) => ({ restingHr: ago < 30 ? 75 : 60 + (ago % 7) }));
+    const now = run(days);
+    const v61 = raw(() => run(days));
+    expect({ ...now, paceOfAging: 0 }).toEqual({ ...v61, paceOfAging: 0 });
+    expect(v61.paceOfAging).toBeGreaterThan(now.paceOfAging);
   });
 
   it("stays within [−1, 3]", () => {
@@ -654,9 +690,7 @@ describe("Pace's 30-day activity (SCORING_VERSION 28)", () => {
     run(series(180, (ago) => (ago >= 30 ? {} : worn(ago) ? { zone45Min: z45 } : { zone13Min: null, zone45Min: null, strengthMin: null, steps: null })));
 
   it("one worn day in a month of night-only wear doesn't move Pace (version 27: a rest day read as aging much faster)", () => {
-    const none = sparse(() => false, 0);
-    const restDay = sparse((ago) => ago === 3, 0);
-    const workout = sparse((ago) => ago === 3, 60);
+    const [none, restDay, workout] = raw(() => [sparse(() => false, 0), sparse((ago) => ago === 3, 0), sparse((ago) => ago === 3, 60)]);
     expect(none.paceActivityDays).toBe(0);
     expect(restDay.paceActivityDays).toBe(1);
     expect(restDay.paceOfAging).toBeCloseTo(none.paceOfAging, 12);
@@ -664,9 +698,9 @@ describe("Pace's 30-day activity (SCORING_VERSION 28)", () => {
   });
 
   it("13 worn days are still left out; at 14 the month counts", () => {
-    const none = sparse(() => false, 0);
-    expect(sparse((ago) => ago < 13, 0).paceOfAging).toBeCloseTo(none.paceOfAging, 12);
-    expect(sparse((ago) => ago < 14, 0).paceOfAging).toBeGreaterThan(none.paceOfAging + 0.01);
+    const [none, at13, at14] = raw(() => [sparse(() => false, 0), sparse((ago) => ago < 13, 0), sparse((ago) => ago < 14, 0)]);
+    expect(at13.paceOfAging).toBeCloseTo(none.paceOfAging, 12);
+    expect(at14.paceOfAging).toBeGreaterThan(none.paceOfAging + 0.01);
   });
 });
 

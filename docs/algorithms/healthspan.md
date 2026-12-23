@@ -51,7 +51,7 @@ flowchart TB
   OV --> A6["Δage = Σ ln HR × 0.75 ÷ (ln 2 / 8)"]
   T30 --> A30[Δage 30 days, the same way]
   A6 --> PA[Pulse Age = age + clamp Δage to ±15]
-  A6 --> PACE["Pace = clamp(1 + (Δ30 − Δ6mo) / 5, −1, 3)"]
+  A6 --> PACE["Pace = clamp(1 + (Δ30 − Δ6mo, beyond 1.3 × your usual variation) / 5, −1, 3)"]
   A30 --> PACE
 ```
 
@@ -84,7 +84,10 @@ flowchart TB
 - Δage = (Σ ln HRᵢ) × 0.75 ÷ (ln 2 / 8). Each input's contribution in years is its own share; they sum to the
   unclamped Δage.
 - Pulse Age = age + clamp(Δage₆ₘₒ, −15, +15).
-- Pace of Aging = clamp(1 + (Δage₃₀d − Δage₆ₘₒ) / 5, −1, 3).
+- Pace of Aging = clamp(1 + sign(c) × max(0, |c| − 1.3 × U) / 5, −1, 3), where c = Δage₃₀d − Δage₆ₘₒ.
+- U is your usual variation in years (*version 62*): √[(Σ(yᵢ − ȳ)² + 12 × 1²) ÷ (n − 1 + 12)]. The yᵢ are the 30-day Δage of
+  the n windows ending each earlier week of the 6 months, scored like the current one. None overlaps the current 30 days,
+  and one with under 14 activity days is left out. With none, U is the default, 1 year.
 
 **Notes:**
 - Both Δage values use the reference at today's age, so steady inputs give Pace 1.0.
@@ -294,6 +297,34 @@ values:
 - the 8-year doubling;
 - missing = typical.
 
+## Why version 62: Pace was mostly ordinary variation
+
+**The problem.** For someone whose exercise isn't regular, one month's activity differs from the 6 months by chance. Resampling the
+owner's own weeks, with nothing changed, put Pace outside 0.9–1.1 in 68 % of histories (5th to 95th percentile 0.71–1.51), and the
+page said "Aging faster" or "Aging slower".
+
+**The change.** Pace counts only the part of the change beyond 1.3 × the person's own usual variation (`paceNoiseK`). Someone whose
+months always varied needs a larger change than someone whose months are alike. The default variation counts as 12 earlier
+windows, because the real ones overlap and are few. Pulse Age is untouched.
+
+**Chosen by sweeping** 1.0–2.0 on 500–1,000 histories per case, for at most 15 % outside 0.9–1.1 with unchanged habits:
+
+| Share outside 0.9–1.1 (median Pace) | Version 61 | × 1.2 | **× 1.3** | × 1.6 |
+|---|---|---|---|---|
+| Unchanged: the owner's weeks | 68 % | 14–16 % | **12–14 %** | 10 % |
+| Unchanged: light / regular exerciser | 59 / 44 % | 10 / 3 % | **8 / 3 %** | 4 / 2 % |
+| 30 days after starting 3 runs a week, owner | 100 % (0.50) | 77–82 % (0.77) | **75–77 % (0.79)** | 62 % (0.85) |
+| The same, light exerciser | 100 % (0.50) | 93 % (0.73) | **91–92 % (0.75)** | 80 % (0.81) |
+| 21 days after a regular exerciser stops | 100 % (1.77) | 100 % (1.58) | **100 % (1.56)** | 100 % (1.51) |
+
+**On real and demo data:** the owner's Pace was outside 0.9–1.1 on 20 of 63 days and is now 1.0 on all of them. Pulse Age is the same
+on every day.
+
+**Limits:**
+- **Real changes read smaller**, and at 21 days new runs usually don't show yet (31–34 % for the owner).
+- **Halving activity** reads at least 1.2, where it was over 1.3.
+- A new habit fades from Pace after about two months, as it always did: by then it is part of the 6 months.
+
 ## Why version 59: moderate minutes were undercounted
 
 **The problem.** Zones 1–3 started at 50 % of heart-rate reserve. The curve is for moderate activity, which starts at
@@ -313,7 +344,7 @@ owner's data, 40 % counts about **3 times** as many. That is close to Google's A
 
 - **No zone time at all** costs about a year more than before, because the reference is higher.
 - **Known limit, slightly worse.** For a lightly active person Pace is mostly week-to-week noise: resampling the
-  owner's own weeks puts it outside 0.9–1.1 in 60 % of runs (version 58: 54 %). It needs its own fix.
+  owner's own weeks puts it outside 0.9–1.1 in 60 % of runs (version 58: 54 %). Fixed in version 62.
 
 ## Why version 56: wearing the band less made strength look better
 
@@ -482,6 +513,9 @@ inactive person +14.1 years.
 | `doublingYears` | 8 | Finch 1990 |
 | `clampYears` | 15 | *tunable* |
 | `paceScaleYears`, `paceMin`, `paceMax` | 5, −1, 3 | *tunable* |
+| `paceNoiseK` | 1.3 | v62, *tunable*: change under this many times your usual variation reads as 1.0 |
+| `paceNoiseYears`, `paceNoisePrior` | 1, 12 | v62, *tunable*: default variation, and the earlier windows it counts as |
+| `paceNoiseStepDays` | 7 | v62: an earlier window every week |
 | `dailyVo2maxWeight` | 0.5 | *tunable* |
 | `vo2maxRunPrior` (k) | 3 | v19; *tunable* |
 | `ageWindowDays`, `paceWindowDays` | 180, 30 | |
@@ -531,8 +565,9 @@ All examples are for a man of 35 at 1.80 m. His reference: VO2max 42.4, resting 
      | **Δage** | **−0.51**, so Pulse Age is 34.5 (reference 100: −1.64; v18: +3.77) |
 
    - Without a height, lean mass counts as typical (0): **−0.92**.
-5. **Pace:** take example 4, but for the last 30 days resting HR 58 and zones 4–5 at 75 min/week. Δ −1.80, Pace
-   **0.83**.
+5. **Pace:** take example 4, but for the last 30 days resting HR 58 and zones 4–5 at 75 min/week. Δ −1.80, about 0.85 years
+   younger than the 6 months. With flat earlier months U is 0.64, so 0.84 of that is within usual variation: Pace **1.00**
+   (0.83 before version 62).
 
 ## Sources
 

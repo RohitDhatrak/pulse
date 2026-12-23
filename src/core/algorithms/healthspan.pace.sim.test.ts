@@ -82,9 +82,64 @@ describe("real changes still show", () => {
     expect(Math.min(...paces(ACTIVE, SEDENTARY, worn, 4000))).toBeGreaterThan(1.5);
   });
 
-  it("half as active, fully worn: every Pace over 1.3; sedentary to active: every Pace under 0.5", () => {
-    expect(Math.min(...paces(ACTIVE, HALF, () => true, 5000))).toBeGreaterThan(1.3);
+  it("half as active, fully worn: every Pace over 1.15 (1.3 before version 62); sedentary to active: every Pace under 0.5", () => {
+    expect(Math.min(...paces(ACTIVE, HALF, () => true, 5000))).toBeGreaterThan(1.15);
     expect(Math.max(...paces(SEDENTARY, ACTIVE, () => true, 6000))).toBeLessThan(0.5);
+  });
+});
+
+// Version 62. Weeks that vary, for people whose exercise is irregular; mulberry32, as the generator above repeats too soon
+// for hundreds of histories.
+describe("unchanged but irregular habits: Pace stays near 1.0 (version 61: 44–68 % outside 0.9–1.1)", () => {
+  function gen(seed: number): Rng {
+    let x = seed;
+    const rnd = () => {
+      x = (x + 0x6d2b79f5) | 0;
+      let t = Math.imul(x ^ (x >>> 15), 1 | x);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+    return { rnd, g: () => Math.sqrt(-2 * Math.log(Math.max(rnd(), 1e-12))) * Math.cos(2 * Math.PI * rnd()) };
+  }
+  type Person = { zone13: number; zone45: number; perWeek: number; steps: number; weekSd: number };
+  const LIGHT: Person = { zone13: 35, zone45: 0, perWeek: 2, steps: 5500, weekSd: 0.5 };
+  const REGULAR: Person = { zone13: 40, zone45: 8, perWeek: 4, steps: 8500, weekSd: 0.3 };
+  const history = (p: Person, r: Rng, edit: (d: HealthspanDay, i: number) => HealthspanDay): HealthspanDay[] => {
+    let week = 1;
+    return Array.from({ length: 200 }, (_, i) => {
+      if (i % 7 === 0) week = Math.max(0, 1 + p.weekSd * r.g());
+      const w = r.rnd() < (p.perWeek / 7) * week;
+      const day = {
+        day: iso(T0 + i),
+        sleepHours: 7.2 + 0.8 * r.g(),
+        sri: 78 + 5 * r.g(),
+        restingHr: 62 + 2.5 * r.g(),
+        vo2maxDaily: 42,
+        steps: Math.max(500, p.steps * Math.exp(0.35 * r.g() - 0.06)),
+        zone13Min: w ? p.zone13 * (0.6 + 0.8 * r.rnd()) : 4 * r.rnd(),
+        zone45Min: w ? p.zone45 * (0.4 + 1.2 * r.rnd()) : 0,
+        strengthMin: 0,
+      };
+      return edit(day, i);
+    });
+  };
+  const run = (p: Person, seed: number, edit: (d: HealthspanDay, i: number) => HealthspanDay = (d) => d) =>
+    Array.from({ length: 200 }, (_, k) => healthspan(history(p, gen(seed + k * 7919), edit), { age: 35, sex: "male", heightCm: 170 }, iso(T0 + 199))!.paceOfAging);
+  const med = (xs: number[]) => [...xs].sort((a, b) => a - b)[xs.length >> 1];
+
+  it("a light and a regular exerciser: at most 15 % outside 0.9–1.1", () => {
+    expect(outside(run(LIGHT, 1))).toBeLessThanOrEqual(0.15);
+    expect(outside(run(REGULAR, 2))).toBeLessThanOrEqual(0.15);
+  });
+
+  it("starting three runs a week, and stopping exercise, still show after 30 days", () => {
+    const start = run(LIGHT, 3, (d, i) =>
+      i >= 170 && [0, 2, 5].includes(i % 7) ? { ...d, zone13Min: d.zone13Min! + 20, zone45Min: d.zone45Min! + 15, steps: d.steps! + 4500 } : d,
+    );
+    expect(med(start)).toBeLessThan(0.85);
+    expect(start.filter((x) => x < 0.9).length / start.length).toBeGreaterThan(0.75);
+    const stop = run(REGULAR, 4, (d, i) => (i >= 170 ? { ...d, zone13Min: 2, zone45Min: 0, steps: Math.min(d.steps!, 4500) } : d));
+    expect(Math.min(...stop)).toBeGreaterThan(1.5);
   });
 });
 

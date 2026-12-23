@@ -107,7 +107,7 @@ export default async function HealthspanPage({ searchParams }: PageProps<"/healt
               ? "Pace of Aging uses a 6-month window. It firms up as history builds."
               : r && r.paceActivityDays < healthspanConfig.paceMinActivityDays
                 ? `This month's activity isn't in your pace yet: fewer than ${healthspanConfig.paceMinActivityDays} days worn 10+ hours while awake.`
-                : "Compares your last 30 days with your 6-month Pulse Age."}
+                : "Compares your last 30 days with your 6-month Pulse Age. Your usual ups and downs count as 1.0x."}
           </p>
         </SectionShell>
       }

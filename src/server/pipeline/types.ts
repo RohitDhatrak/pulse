@@ -159,8 +159,10 @@ import type { StrainTarget } from "@/core/algorithms/strainTarget";
  * 61: the Energy Bank follows the day more than the clock: time awake drains 24 points over 16 h (was 38), everyday
  *     steps drain a little, heart-rate load drains half as much again, and below 20 every drain shrinks, so a low bank
  *     no longer sits at 0 all evening. On the owner's data hours awake were about 95 % of the drain.
+ * 62: Pace of Aging counts only the change beyond 1.3 times the person's own usual month-to-month variation, so
+ *     unchanged habits read about 1.0 (they were outside 0.9–1.1 in 44–68 % of simulated histories). Pulse Age is the same.
  */
-export const SCORING_VERSION = 61;
+export const SCORING_VERSION = 62;
 
 export type PipelineOptions = {
   /** Whose data: every read and write is scoped to this user. */
