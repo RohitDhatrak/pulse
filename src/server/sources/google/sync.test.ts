@@ -6,6 +6,7 @@ import { type Db, row } from "../../db";
 import {
   dailyMetrics,
   dailyScores,
+  dailyValues,
   exercises,
   hrDays,
   intradayDirty,
@@ -17,6 +18,7 @@ import {
   stepsDays,
   syncState,
 } from "../../db/schema";
+import { rereadFrom } from "../../log";
 import { readSamples, readTenths, writeSamples } from "../../samples";
 import { addUser, freshDb, USER } from "../../testing";
 import { RAW_RETENTION_DAYS } from "./client";
@@ -24,7 +26,7 @@ import { recompute } from "../../pipeline";
 import { GoogleError } from "./oauth";
 import { BACKFILL_DAYS, createGoogleSource, DEVICES_KEY, NO_DEVICE_ERROR } from "./sync";
 
-const TZ = "Asia/Kolkata"; // fixed +05:30, which the stub's civil-time filter relies on
+const TZ = "Asia/Kolkata"; // fixed +05:30
 const NOW = Date.parse("2026-10-02T06:00:00Z"); // 11:30 local
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
 
@@ -61,11 +63,12 @@ const payload = (p: unknown, type: string) => at(p, camel(type)) as Obj;
 function memberValue(p: unknown, type: string, member: string): number | string {
   const o = payload(p, type);
   if (member === "date") return civil(o.date);
-  if (member === "interval.civil_start_time") return Date.parse(String(at(o, "interval.startTime")));
+  // The workout's own local clock, as Google compares it.
+  if (member === "interval.civil_start_time") return Date.parse(String(at(o, "interval.startTime"))) + Number.parseInt(String(at(o, "interval.startUtcOffset") ?? "19800s")) * 1000;
   return Date.parse(String(at(o, camel(member))));
 }
 const bound = (member: string, s: string) =>
-  member === "date" ? s : member === "interval.civil_start_time" ? Date.parse(`${s}+05:30`) : Date.parse(s);
+  member === "date" ? s : member === "interval.civil_start_time" ? Date.parse(`${s}Z`) : Date.parse(s);
 
 let db: Db;
 let data: Record<string, unknown[]>;
@@ -433,6 +436,117 @@ describe("google sync", () => {
     expect(await counts()).toEqual(mine);
     expect(await source.pull(third)).toEqual({ changed: false });
     expect(await counts(third)).toMatchObject({ dailyMetrics: 0, hrSamples: 0 });
+  });
+
+  describe("workouts from another time zone", () => {
+    const H = 3_600_000;
+    const run = (name: string, startMs: number, offsetH: number) => ({
+      name: `users/me/dataTypes/exercise/dataPoints/${name}`,
+      dataSource: { platform: "FITBIT" },
+      exercise: {
+        exerciseType: "RUNNING",
+        interval: { startTime: new Date(startMs).toISOString(), startUtcOffset: `${offsetH * 3600}s`, endTime: new Date(startMs + H).toISOString(), endUtcOffset: `${offsetH * 3600}s` },
+      },
+    });
+    const names = async () => (await db.select({ id: exercises.id }).from(exercises)).map((r) => r.id.split("/").pop()).sort();
+
+    it("an evening run in New York on an Indian profile survives the day it leaves the look-back; a deleted one goes", async () => {
+      await db.update(oauthTokens).set({ expiresAt: NOW / 1000 + 90 * 86_400 });
+      const evening = Date.parse("2026-10-02T00:00:00Z"); // Oct 1, 20:00 in New York; Oct 2, 05:30 in India
+      const keep = run("new-york", evening, -4);
+      const drop = run("deleted", evening - 24 * H, -4);
+      data.exercise = [keep, drop];
+      const { source, advance } = setup();
+      await source.pull(USER);
+      expect(await names()).toEqual(["deleted", "new-york"]);
+      data.exercise = [keep];
+      advance(24 * H);
+      await source.pull(USER);
+      expect(await names()).toEqual(["new-york"]);
+      for (let i = 0; i < 33; i++) {
+        advance(24 * H);
+        await source.pull(USER);
+      }
+      expect(await names()).toEqual(["new-york"]);
+    });
+  });
+
+  describe("logged entries deleted at Google", () => {
+    const water = (dd: number, ml: unknown) => ({ civilStartTime: { date: { year: 2026, month: 10, day: dd } }, hydrationLog: { amountConsumed: { millilitersSum: ml } } });
+    const kg = (iso: string, weightGrams: unknown) => ({ dataSource: { platform: "FITBIT" }, weight: { weightGrams, sampleTime: { physicalTime: iso } } });
+    const waters = async () => (await db.select().from(dailyValues).where(eq(dailyValues.key, "water"))).map((r) => [r.day, r.value]).sort();
+    const weights = async () => (await db.select().from(dailyMetrics)).filter((r) => r.weightKg != null).map((r) => [r.day, r.weightKg]).sort();
+    beforeEach(() => {
+      data["hydration-log:rollup"] = [water(1, 1500), water(2, 5000)];
+      data.weight = [kg("2026-10-01T03:00:00Z", 70_000), kg("2026-10-02T03:00:00Z", 170_000)];
+    });
+
+    it("a deleted day is cleared, the others stay, and a cleared weight is a change", async () => {
+      const { source, advance } = setup();
+      await source.pull(USER);
+      expect(await waters()).toEqual([["2026-10-01", 1500], ["2026-10-02", 5000]]);
+      data["hydration-log:rollup"].pop();
+      data.weight.pop();
+      advance(15 * 60_000);
+      expect(await source.pull(USER)).toEqual({ changed: true });
+      expect(await waters()).toEqual([["2026-10-01", 1500]]);
+      expect(await weights()).toEqual([["2026-10-01", 70]]);
+    });
+
+    it("the last entry of all goes too, but an answer we cannot read clears nothing", async () => {
+      const { source, advance } = setup();
+      await source.pull(USER);
+      data["hydration-log:rollup"] = [water(1, null)];
+      data.weight = [kg("2026-10-01T03:00:00Z", null)];
+      advance(15 * 60_000);
+      await source.pull(USER);
+      expect(await waters()).toHaveLength(2);
+      data["hydration-log:rollup"] = [];
+      data.weight = [];
+      advance(15 * 60_000);
+      await source.pull(USER);
+      expect([await waters(), await weights()]).toEqual([[], []]);
+    });
+
+    it("a band metric Google leaves out keeps its value", async () => {
+      const { source, advance } = setup();
+      await source.pull(USER);
+      const before = await day("2026-10-01");
+      data["daily-heart-rate-variability"] = [];
+      advance(15 * 60_000);
+      await source.pull(USER);
+      expect((await day("2026-10-01")).hrvMs).toBe(before.hrvMs);
+    });
+
+    it("an entry logged for six days ago arrives once its day is marked for re-reading", async () => {
+      const { source, advance } = setup();
+      await source.pull(USER);
+      data.weight.push(kg("2026-09-26T03:00:00Z", 71_000));
+      advance(15 * 60_000);
+      await source.pull(USER);
+      expect((await weights()).map((w) => w[0])).not.toContain("2026-09-26");
+      await rereadFrom(db, USER, "weight", "2026-09-26", TZ);
+      advance(15 * 60_000);
+      await source.pull(USER);
+      expect(await weights()).toContainEqual(["2026-09-26", 71]);
+    });
+  });
+
+  describe("a run that failed as a whole", () => {
+    it("lost access stops the run and is reported", async () => {
+      const { source, calls } = setup({ failing: ["daily-heart-rate-variability"], failStatus: 401 });
+      await db.update(oauthTokens).set({ revokedAt: NOW / 1000 });
+      const r = await source.pull(USER);
+      expect(r.error).toMatchObject({ code: "auth_revoked" });
+      expect(calls).toEqual([]);
+      expect(await db.select().from(syncState).where(eq(syncState.type, "sleep"))).toEqual([]);
+    });
+
+    it("every scored type failing is an error; one failing, or only extras, is not", async () => {
+      const core = [...LIST_TYPES, "steps", "total-calories", "time-in-heart-rate-zone"];
+      expect((await setup({ failing: core }).source.pull(USER)).error).toMatchObject({ code: "INVALID_ARGUMENT" });
+      expect((await setup({ failing: ["sleep", "distance", "height"] }).source.pull(USER)).error).toBeUndefined();
+    });
   });
 
   describe("a band that uploads late", () => {

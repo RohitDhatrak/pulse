@@ -1,14 +1,14 @@
 // Logging from Pulse (spec §11 LG1): what the user logs is written to Google Health and mirrored in
 // `logged_entries`, the only copy Pulse can read of the write-only types. Demo mode keeps it local.
 import { randomUUID } from "node:crypto";
-import { and, desc, eq, gte } from "drizzle-orm";
+import { and, desc, eq, gt, gte } from "drizzle-orm";
 import { describeEntry, LOG_TYPES, READABLE, scopeUrl, type LogType } from "@/lib/log";
 import { type Db, row, sql } from "./db";
-import { loggedEntries, oauthTokens } from "./db/schema";
+import { loggedEntries, oauthTokens, syncState } from "./db/schema";
 import type { GoogleClient } from "./sources/google/client";
 import { GoogleError } from "./sources/google/oauth";
 import { toDataPoint } from "./sources/google/write";
-import { localDay } from "./time";
+import { localDay, localMidnight } from "./time";
 
 /** `demo`: kept in Pulse only. `reconnect`: the grant lacks this type's write scope (or was revoked). */
 export type LogAccess = "demo" | "ok" | "reconnect" | "not_connected";
@@ -58,7 +58,7 @@ export async function saveEntries(db: Db, userId: number, entries: NewEntry[], o
 }
 
 /** Deletes an entry at Google (when it was written there) and then here. Already gone at Google counts as deleted. */
-export async function deleteEntry(db: Db, userId: number, id: string, writer: LogWriter | null): Promise<LogResult & { type?: LogType }> {
+export async function deleteEntry(db: Db, userId: number, id: string, writer: LogWriter | null): Promise<LogResult & { type?: LogType; day?: string }> {
   const mine = and(eq(loggedEntries.userId, userId), eq(loggedEntries.id, id));
   const [row] = await db.select().from(loggedEntries).where(mine);
   if (!row) return { ok: true };
@@ -70,7 +70,20 @@ export async function deleteEntry(db: Db, userId: number, id: string, writer: Lo
     }
   }
   await db.delete(loggedEntries).where(mine);
-  return { ok: true, type: row.type as LogType };
+  return { ok: true, type: row.type as LogType, day: row.day };
+}
+
+/**
+ * Makes the next sync read `type` again from `day`: a routine one looks back a few days, so an entry added or deleted
+ * further back would never reach the metrics. A run already going may put the cursor back; the first run of the next
+ * day still re-reads 30 days.
+ */
+export async function rereadFrom(db: Db, userId: number, type: LogType, day: string, tz: string): Promise<void> {
+  const from = localMidnight(day, tz);
+  await db
+    .update(syncState)
+    .set({ syncedThrough: from })
+    .where(and(eq(syncState.userId, userId), eq(syncState.type, type), gt(syncState.syncedThrough, from)));
 }
 
 export type LoggedEntry = { id: string; type: LogType; ts: number; day: string; title: string; detail: string; atGoogle: boolean };

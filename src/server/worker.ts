@@ -10,7 +10,7 @@ import { ensureDefaultTags } from "./journalTags";
 import { recomputeIfNeeded } from "./pipeline";
 import { notifyBrief, notifyRecovery, notifySyncProblem } from "./push";
 import { GoogleError } from "./sources/google/oauth";
-import { googleSource } from "./sources/google/sync";
+import { googleSource, lostGrant } from "./sources/google/sync";
 import { ensureDemoUser, seedSource } from "./sources/seed/generate";
 import type { Source } from "./sources/types";
 
@@ -56,8 +56,9 @@ export function createWorker({ name, source, recompute, users, lock = (_, fn) =>
     await s.live; // a live pull holds the lock for a second; let it finish rather than skip the run
     try {
       const got = await lock(userId, async () => {
-        const { changed } = await source.pull(userId);
-        await recompute(userId, changed);
+        const { changed, error } = await source.pull(userId);
+        await recompute(userId, changed); // what did arrive still counts
+        if (error) throw error;
       });
       if (got) {
         s.lastSuccessAt = Date.now();
@@ -200,12 +201,9 @@ export function startWorker() {
         ...googleSource,
         // Lost Google access: tell the user once a day (the worker then drops them from its cycle).
         pull: async (userId) => {
-          try {
-            return await googleSource.pull(userId);
-          } catch (err) {
-            if (err instanceof GoogleError && (err.code === "auth_revoked" || err.code === "invalid_grant")) await notifySyncProblem(getDb(), userId);
-            throw err;
-          }
+          const r = await googleSource.pull(userId);
+          if (lostGrant(r.error)) await notifySyncProblem(getDb(), userId);
+          return r;
         },
       }
     : seedSource;

@@ -79,6 +79,14 @@ describe("createWorker", () => {
     expect(state().lastSuccessAt).not.toBeNull();
   });
 
+  it("a pull that reports an error still recomputes what arrived, then counts as failed", async () => {
+    const { worker, recompute, state } = setup(vi.fn(async () => ({ changed: true, error: new Error("lost") })));
+    worker.start();
+    await tick();
+    expect(recompute).toHaveBeenCalledWith(U, true);
+    expect(state()).toMatchObject({ lastError: "lost", lastSuccessAt: null });
+  });
+
   it("requestSync() during a run starts no second run", async () => {
     let finish = () => {};
     const pull = vi.fn(() => new Promise<{ changed: boolean }>((r) => (finish = () => r({ changed: false }))));

@@ -6,12 +6,13 @@
 // Deletions: `list` returns a window whole or throws, so within a list window we hold exactly what
 // Google returns. A sleep session, exercise or band HR sample there that Google left out was deleted
 // in Fitbit; it is removed and its day marked dirty. Rows outside the window are never touched.
+// Logged water, food, weight and body fat are cleared the same way, day by day (clearDaily, clearExtras).
 // This assumes Google omits deleted points; a tombstone shape would need a filter in map.ts.
 //
 // Each type runs on its own: a failure records the GoogleError's safe message (status and code,
 // never a body or token) in its sync_state row and the next type carries on. A chunk's rows and its
 // cursor commit in one transaction, so an interrupted backfill resumes where it stopped.
-import { and, eq, getTableColumns, getTableName, gte, inArray, lt, sql } from "drizzle-orm";
+import { and, eq, getTableColumns, getTableName, gte, inArray, isNotNull, lt, lte, sql } from "drizzle-orm";
 import type { PgColumn, PgTable } from "drizzle-orm/pg-core";
 import { getConfig } from "../../config";
 import { type Db, getDb, row } from "../../db";
@@ -56,6 +57,12 @@ const OVERLAP_DAYS = 3;
  */
 const SESSION_OVERLAP_DAYS = 30;
 /**
+ * Google filters workouts by their own local clock, Pulse holds absolute times: one recorded in a zone behind the
+ * profile's is missing from a list that starts up to this long before it. (At the window's end nothing can go wrong:
+ * a workout from a zone ahead is only stored once it has been listed.)
+ */
+const CIVIL_MARGIN_S = 26 * 3600;
+/**
  * synced_through moves on even when Google had nothing yet, so a band that uploads days late needs a longer look back.
  * Each type's first run of a local day goes this far: a page or a few per type, once a day. It also catches values
  * Google works out late, and days entered or uploaded after newer ones.
@@ -89,6 +96,11 @@ export const EXTRA_JOBS: Job[] = [
   { key: "hrv-samples", kind: "night", type: "heart-rate-variability" },
   { key: "spo2-samples", kind: "night", type: "oxygen-saturation" },
 ];
+/** What people log by hand: here a day Google leaves out was deleted, while a band metric's may be a bad answer. */
+const LOGGED_EXTRAS = { "hydration-log": ["water"], "nutrition-log": ["calories_in", "carbs", "fat", "protein"] } as const;
+const LOGGED_DAILY = { weight: "weightKg", "body-fat": "bodyFatPct" } as const;
+/** The grant is gone: every later request fails the same way. */
+export const lostGrant = (e: unknown): e is GoogleError => e instanceof GoogleError && ["auth_revoked", "invalid_grant", "not_connected"].includes(e.code);
 export const EXTRA_JOB_KEYS = new Set(EXTRA_JOBS.map((j) => j.key));
 
 /** Cheap types first, so a first connect shows daily data long before heart rate (~1,300 requests) is done. */
@@ -141,19 +153,24 @@ export function createGoogleSource(deps: SyncDeps): Source {
 
       // Read before any job runs: how long the band has been silent.
       const lastHr = await w.lastSample(db, "hr");
+      let error: Error | undefined;
+      let scoredOk = false;
       for (const job of JOBS) {
         await setState(db, job.key, { lastAttemptAt: nowS() });
         try {
           await syncJob(job);
           await setState(db, job.key, { lastSuccessAt: nowS(), lastError: null });
+          scoredOk ||= !EXTRA_JOB_KEYS.has(job.key);
         } catch (err) {
           const safe = err instanceof GoogleError ? err.message : `[sync] ${job.key}: internal error`;
           await setState(db, job.key, { lastError: safe });
           log.error(err instanceof GoogleError ? safe : `[sync] ${job.key} failed: ${(err as Error)?.stack ?? err}`);
+          error = err instanceof GoogleError ? err : new Error(safe);
+          if (lostGrant(err)) break;
         }
       }
       await pruneRawPayloads(db, userId, nowS()); // every run, so the archive stays bounded (client.ts)
-      return { changed: run.changed };
+      return { changed: run.changed, ...(error && (lostGrant(error) || !scoredOk) && { error }) };
 
       async function syncJob(job: Job) {
         const [st] = await db.select().from(syncState).where(and(eq(syncState.userId, userId), eq(syncState.type, job.key)));
@@ -357,6 +374,44 @@ function writer(tz: string, userId: number) {
     return gone.map((r) => r.day);
   }
 
+  /**
+   * Clears a logged body metric on the window's whole days Google returned no reading for. Only when every point was
+   * readable, as with sessions. True when anything was cleared.
+   */
+  async function clearDaily(db: Db, type: keyof typeof LOGGED_DAILY, points: unknown[], win: TimeWindow): Promise<boolean> {
+    const field = LOGGED_DAILY[type];
+    if (points.some((p) => mapDaily(type, [p], tz)[0]?.[field] == null)) return false;
+    const held = new Set(mapDaily(type, points, tz).map((r) => r.day));
+    const col = dailyMetrics[field];
+    const stored = await db
+      .select({ day: dailyMetrics.day })
+      .from(dailyMetrics)
+      .where(and(eq(dailyMetrics.userId, userId), isNotNull(col), gte(dailyMetrics.day, wholeFrom(win)), lte(dailyMetrics.day, localDay(win.end - 1, tz))));
+    const gone = stored.map((r) => r.day).filter((d) => !held.has(d));
+    if (gone.length) await db.update(dailyMetrics).set({ [field]: null }).where(and(eq(dailyMetrics.userId, userId), inArray(dailyMetrics.day, gone)));
+    return gone.length > 0;
+  }
+
+  /** The same for logged water and food, whose roll-ups cover the window's local days whole. */
+  async function clearExtras(db: Db, type: keyof typeof LOGGED_EXTRAS, points: unknown[], win: TimeWindow): Promise<void> {
+    if (points.some((p) => !mapExtra(type, [p]).length)) return;
+    const held = new Set(mapExtra(type, points).map((v) => `${v.day} ${v.key}`));
+    const mine = (day: string, key: string) => and(eq(dailyValues.userId, userId), eq(dailyValues.day, day), eq(dailyValues.key, key));
+    const stored = await db
+      .select({ day: dailyValues.day, key: dailyValues.key })
+      .from(dailyValues)
+      .where(
+        and(eq(dailyValues.userId, userId), inArray(dailyValues.key, [...LOGGED_EXTRAS[type]]), gte(dailyValues.day, localDay(win.start, tz)), lte(dailyValues.day, localDay(win.end - 1, tz))),
+      );
+    for (const v of stored) if (!held.has(`${v.day} ${v.key}`)) await db.delete(dailyValues).where(mine(v.day, v.key));
+  }
+
+  /** The first local day that lies in the window from its midnight. */
+  const wholeFrom = (win: TimeWindow) => {
+    const d = localDay(win.start, tz);
+    return localMidnight(d, tz) >= win.start ? d : addDays(d, 1);
+  };
+
   /** Writes a list window's points (or a rollup's) for a job; marks changed days dirty. True when anything changed. */
   async function write(db: Db, job: Job, points: unknown[], win: TimeWindow): Promise<boolean> {
     const dirty = new Set<string>();
@@ -364,6 +419,7 @@ function writer(tz: string, userId: number) {
     switch (job.kind) {
       case "daily":
         changed = await dailyRows(db, mapDaily(job.type, points, tz));
+        if (job.type === "weight" || job.type === "body-fat") changed = (await clearDaily(db, job.type, points, win)) || changed;
         break;
       case "rollup":
         changed = await dailyRows(db, mapRollup(job.type, points));
@@ -371,6 +427,7 @@ function writer(tz: string, userId: number) {
       // Extras and records feed no score, so they never set `changed` (no recompute for them).
       case "extra":
         await upsert(db, dailyValues, ["day", "key"], userId, mapExtra(job.type, points));
+        if (job.type === "hydration-log" || job.type === "nutrition-log") await clearExtras(db, job.type, points, win);
         break;
       case "records":
         await upsert(db, healthRecords, ["id"], userId, mapRecords(job.type, points, tz));
@@ -414,8 +471,9 @@ function writer(tz: string, userId: number) {
         const rows = mapExercises(points, tz);
         const written = new Set((await upsert(db, exercises, ["id"], userId, rows)).map((r) => r.id as string));
         for (const e of rows) if (written.has(e.id)) dirty.add(e.day);
-        // The filter is on civil start time, which is start_ts in this zone.
-        if (rows.length === points.length) for (const d of await prune(db, exercises, exercises.startTs, win, rows)) dirty.add(d);
+        // The filter is on civil start time in the workout's own zone, so the window's first day proves nothing.
+        const sure = { start: win.start + CIVIL_MARGIN_S, end: win.end };
+        if (rows.length === points.length) for (const d of await prune(db, exercises, exercises.startTs, sure, rows)) dirty.add(d);
         break;
       }
     }

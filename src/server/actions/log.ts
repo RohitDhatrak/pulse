@@ -6,7 +6,7 @@ import { CYCLE_SYMPTOMS, FLOWS, isCycleKind, MEALS, MOODS, OVULATION_RESULTS, RE
 import { currentUser, SIGNED_OUT } from "../auth";
 import { getConfig } from "../config";
 import { getDb } from "../db";
-import { deleteEntry, isReadable, logAccess, saveEntries, type LogResult, type LogWriter, type NewEntry } from "../log";
+import { deleteEntry, isReadable, logAccess, rereadFrom, saveEntries, type LogResult, type LogWriter, type NewEntry } from "../log";
 import { getProfile, userTimeZone } from "../profile";
 import { createGoogleClient } from "../sources/google/client";
 import { addDays, fromWall, localDay } from "../time";
@@ -125,7 +125,9 @@ export async function logEntry(input: LogInput): Promise<ActionResult<{ demo: bo
   revalidatePath("/journal");
   if (!res.ok) return { ok: false, error: MESSAGE[res.reason] };
   // Water, food and weight come back through the sync, which owns their totals: fetch them now.
-  if (dataSource === "google" && entries.some((e) => isReadable(e.type))) requestSync({ userId, force: true });
+  const readable = dataSource === "google" ? entries.filter((e) => isReadable(e.type)) : [];
+  for (const e of readable) await rereadFrom(db, userId, e.type, localDay(e.ts, tz), tz);
+  if (readable.length) requestSync({ userId, force: true });
   return { ok: true, data: { demo: dataSource !== "google" } };
 }
 
@@ -143,6 +145,9 @@ export async function deleteLogEntry(input: z.input<typeof Delete>): Promise<Act
   const res = await deleteEntry(getDb(), userId, r.data.id, dataSource === "google" ? writer(userId, tz) : null);
   revalidatePath("/journal");
   if (!res.ok) return { ok: false, error: MESSAGE[res.reason] };
-  if (dataSource === "google" && res.type && isReadable(res.type)) requestSync({ userId, force: true });
+  if (dataSource === "google" && res.type && res.day && isReadable(res.type)) {
+    await rereadFrom(getDb(), userId, res.type, res.day, tz);
+    requestSync({ userId, force: true });
+  }
   return { ok: true, data: undefined };
 }
