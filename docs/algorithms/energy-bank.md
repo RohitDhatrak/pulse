@@ -75,7 +75,7 @@ flowchart TB
 | `wake` | unix seconds | The main sleep's end. |
 | `until` | unix seconds | `bankUntil` (version 54): the next main sleep's start, before or after midnight, at most 24 h after wake. With no next sleep synced yet while the next day is the live one, on past midnight while you are moving: to 30 minutes after the last step, and no further than the latest heart rate + 60 s. A past day with no next sleep (the band off that night) ends at its last heart rate + 60 s, or midnight. The grid runs on into the next day's minutes when `until` is past midnight. |
 | `recoveryWithoutSleep` | 0–100 | Today's Recovery from its body signals only (`recovery.withoutSleep`). Without a Recovery, the pipeline gives the Energy Bank a reason code. |
-| `sleepPerformance` | 0–100 | Last night's sleep performance. |
+| `sleepPerformance` | 0–100 | Last night's sleep performance (since version 58 limited on short nights, so the bank starts lower after one). |
 | `load` | zone weight 0–5 per minute, or null | `minuteLoad(minuteMeanHr(hr, start, end), restingHR, maxHR)`, with the same resting HR and HRmax as Strain. |
 | `stress` | 0–3 per minute, or null | `stress(...).minutes`. |
 | `naps` | `{ start, end }[]` | Non-main sleep sessions after wake: the session's start and end, so every minute in bed recharges, asleep or not. Since version 53 a session within 2 h of the night is part of it, not a nap (§ Why version 53). |

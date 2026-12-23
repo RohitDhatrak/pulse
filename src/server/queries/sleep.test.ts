@@ -2,8 +2,10 @@ import { beforeAll, describe, expect, it } from "vitest";
 import type { Db } from "../db";
 import { mergeSamples, readTenths, writeSamples } from "../samples";
 import { copyDb, ctxFor, dayAt, seeded, USER } from "../testing";
-import { getSleep, UNSTAGED_OMITTED, UNSTAGED_USUAL } from "./sleep";
+import { getSleep, insightOf, UNSTAGED_OMITTED, UNSTAGED_USUAL } from "./sleep";
 import { sql } from "../db";
+import { localMidnight } from "../time";
+import type { DayRow } from "./common";
 
 let db: Db;
 beforeAll(async () => {
@@ -185,5 +187,22 @@ describe("the restorative display by age (SCORING_VERSION 43)", () => {
     const expected = (v: number, opt: number, suf: number) => (v >= opt ? "optimal" : v >= suf ? "sufficient" : "poor");
     expect(young.summary[3].status).toBe(expected(pct, 40, 30));
     expect(old.summary[3].status).toBe(expected(pct, 33.6, 25.2));
+  });
+});
+
+describe("insightOf", () => {
+  const TZ = "Asia/Kolkata";
+  const night = (day: string, bedMin: number, asleepMin: number, performance: number) =>
+    [day, { sleep: { performance, needHours: 7.9, consistency: 85, main: { start: localMidnight(day, TZ) + bedMin * 60, asleepMin } } }] as unknown as [string, DayRow];
+  const text = (bedMin: number, asleepMin: number, performance: number) =>
+    insightOf(new Map([night("2026-10-24", 0, 470, 92), night("2026-10-25", 0, 470, 92), night("2026-10-26", 0, 470, 92), night("2026-10-27", bedMin, asleepMin, performance)]), "2026-10-27", TZ);
+
+  it("a night far short of the need says so before the bedtime", () => {
+    expect(text(227, 279, 64)).toBe("Your sleep was poor. You slept 3 h 15 min less than you needed; an earlier night helps.");
+    expect(text(0, 400, 87)).toBe("Your sleep was optimal. You slept 1 h 14 min less than you needed; an earlier night helps.");
+  });
+
+  it("a long enough night still gets the bedtime message", () => {
+    expect(text(60, 450, 90)).toBe("Your sleep was optimal. Consistency is the easiest win: you went to bed 60 minutes later than usual.");
   });
 });

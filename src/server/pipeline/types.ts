@@ -147,8 +147,10 @@ import type { StrainTarget } from "@/core/algorithms/strainTarget";
  *     30 min/week read 50 at half wear), so wearing the band less looked better (audit P5).
  * 57: reports average Google's daily resting HR on every day. They took the value Recovery had used, which moves to the
  *     sleeping HR (about 8 bpm lower) after its first two weeks, so every report then showed a false improvement.
+ * 58: Sleep Performance is at most 5 points above the share of your need you slept: a 4.65 h night against a 7.9 h need
+ *     read 75, "sufficient", on its efficiency, stages and regularity. Recovery's sleep term and the Energy Bank follow.
  */
-export const SCORING_VERSION = 57;
+export const SCORING_VERSION = 58;
 
 export type PipelineOptions = {
   /** Whose data: every read and write is scoped to this user. */

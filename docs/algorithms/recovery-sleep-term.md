@@ -29,6 +29,8 @@ set's spread ([recovery-missing-inputs](recovery-missing-inputs.md)).
   - *Since version 30* a night the illness hold holds (the second and later nights of an illness-ward run;
     [baselines](baselines.md)) is left out of the centre too, so an illness's bad sleep doesn't make the nights
     after it look good.
+- *Since version 58* Sleep Performance is at most 5 points above the share of the need slept, so a very short night
+  lowers Recovery more ([sleep-need](sleep-need.md) § Why version 58).
 - **The scale stays the fixed 0.12** (12 Sleep Performance points per unit). Only the centre is personal.
 - The centre is stored with each day as `recovery.inputs.sleepCentre`. The Recovery screen's sleep evidence shows it
   as the baseline.

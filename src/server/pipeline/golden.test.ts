@@ -1363,6 +1363,30 @@ const GOLDEN: Record<number, Record<string, string>> = {
     "intraday_series.stress": "e912545ff24786c6",
     "reports": "b7fed3f86c172bf0",
   },
+  // 58: Sleep Performance is limited on short nights. Moved: sleep and what reads it.
+  58: {
+    "daily_scores.scoring_version": "d3bb41fffdbf2f50",
+    "daily_scores.strain": "6ef1fb24e4e31c02",
+    "daily_scores.activities": "1d2f8021722c6b84",
+    "daily_scores.session_rhr_bpm": "2f808b51bd7a0bc8",
+    "daily_scores.recovery": "360d431564b70641",
+    "daily_scores.sleep": "59f88427ca6f6770",
+    "daily_scores.training_load": "23e5cc3c7495f08e",
+    "daily_scores.strain_target": "2ff9205023c4d25c",
+    "daily_scores.sleep_planner": "01f28ad33b68860f",
+    "daily_scores.energy_bank": "8065551f0ef69c48",
+    "daily_scores.stress": "dd4e2bb2c2474b08",
+    "daily_scores.health_monitor": "41cafe1769a092a4",
+    "daily_scores.healthspan": "0e9fb2c6aa0439be",
+    "daily_scores.fitness": "25d0e3cd10e4e971",
+    "daily_scores.journal_impact": "f9d875cc59c830ca",
+    "intraday_series.energy_bank": "18be4d7ac6940914",
+    "intraday_series.hr": "5ca83bb68dad9033",
+    "intraday_series.load": "859d8876596ad379",
+    "intraday_series.still_hr": "137b4b39d61ba03e",
+    "intraday_series.stress": "e912545ff24786c6",
+    "reports": "0e4fbdf2a6ac42dc",
+  },
 };
 
 // Numbers are rounded to 10 significant digits first, so a last-ulp difference in Math between Node

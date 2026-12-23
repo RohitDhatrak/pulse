@@ -21,6 +21,8 @@
 // Re-recorded for SCORING_VERSION 40 (the held sleep need, the new debt ledger): sleep moved on 61 nights by at most
 // 1.14 points (mean 91.56 → 91.40) where the held need sits above the plain median, and recovery by at most 0.44 through
 // its sleep term; strain is byte-identical.
+// Re-recorded for SCORING_VERSION 58 (Sleep Performance limited on short nights): sleep moved on 5 nights, by at most 6
+// points down, and recovery on 12 by at most 3 through its sleep term; strain is byte-identical, the bands 52 / 93 / 25.
 import { expect, it } from "vitest";
 import { rows, sql } from "../db";
 import { seeded, USER } from "../testing";

@@ -183,6 +183,9 @@ export const SCORE_DOCS: ScoreDoc[] = [
           { term: "Restorative, 20%", detail: "Full marks when deep plus REM reach 50% of your sleep and deep alone reaches 13%. Deep sleep naturally declines with age, so from 40 these ease to 42% and 9% at 60. Less deep sleep scales this part down, to half at none." },
           { term: "Consistency, 10%", detail: "Scored as the consistency percentage." },
         ],
+        paragraphs: [
+          "A short night can’t be made up by good quality: the score is never more than 5\u00a0points above your hours vs. need. Sleep 60% of your need and it stops at 65.",
+        ],
       },
       {
         title: "What the bands mean",

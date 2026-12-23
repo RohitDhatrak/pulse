@@ -69,6 +69,12 @@ export const wEfficiency = 0.2;
 export const wRestorative = 0.2;
 export const wConsistency = 0.1;
 /**
+ * Version 58: the score is at most this many points above the share of the need slept. Efficiency, stages and
+ * regularity stay high on a short night, so 4.65 h of a 7.9 h need scored 75, "sufficient" (*tunable*: 15 left that
+ * night at 74; 0 also cost mildly short nights 5 points or more). docs/algorithms/sleep-need.md § Why version 58.
+ */
+export const shortSleepMargin = 5;
+/**
  * Need before 7 nights (SCORING_VERSION 15; was 8.0): the middle of the adult 7–8 h band. It is also the default
  * argument of rest(), ledger() and the forecast, but the pipeline always passes a personal need.
  */
@@ -177,7 +183,8 @@ export function restorativeScore(deepSeconds: number, remSeconds: number, asleep
 }
 
 /**
- * Rest composite in [0, 100] (2 dp), or null with no asleep time.
+ * Rest composite in [0, 100] (2 dp), at most `shortSleepMargin` above the share of the need slept (version 58), or
+ * null with no asleep time.
  * @param efficiency asleep / in-bed in [0, 1].
  * @param deepSeconds, remSeconds null when the night has no stages (version 31): the restorative component is then
  * `opts.usualRestorative` if given, else left out and the other weights renormalised.
@@ -206,7 +213,7 @@ export function rest(
     restorative != null
       ? wDuration * durationScore + wEfficiency * efficiencyScore + wRestorative * restorative + wConsistency * consistencyScore
       : (wDuration * durationScore + wEfficiency * efficiencyScore + wConsistency * consistencyScore) / (wDuration + wEfficiency + wConsistency);
-  return Math.round(weighted * 100.0) / 100.0;
+  return Math.round(Math.min(weighted, (asleepHours / needHours) * 100.0 + shortSleepMargin) * 100.0) / 100.0;
 }
 
 /** Rest from a night's stored totals (noop's restFromDaily, at the default need). */

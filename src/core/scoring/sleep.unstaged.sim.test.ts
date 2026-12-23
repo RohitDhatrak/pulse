@@ -52,11 +52,12 @@ function errors(deep: number, rem: number, sd: number, short: boolean) {
 describe("an unstaged night scored with your usual restorative sleep is close to what its stages would give", () => {
   for (const [name, deep, rem, sd] of GROUPS) {
     for (const short of [false, true]) {
-      it(`${name}, ${short ? "short fragmented" : "ordinary"} nights: |bias| ≤ 1 and MAE ≤ 2.5 (version 30: bias ≤ −8)`, () => {
+      it(`${name}, ${short ? "short fragmented" : "ordinary"} nights: |bias| ≤ 1 and MAE ≤ 2.5 (version 30: bias ≤ −${short ? 5 : 8})`, () => {
         const e = errors(deep, rem, sd, short);
         expect(Math.abs(e.bias)).toBeLessThanOrEqual(1);
         expect(e.mae).toBeLessThanOrEqual(2.5);
-        expect(e.oldBias).toBeLessThanOrEqual(-8);
+        // Since version 58 a short night's score is held near its share of the need, which hides part of the old error.
+        expect(e.oldBias).toBeLessThanOrEqual(short ? -5 : -8);
       });
     }
   }

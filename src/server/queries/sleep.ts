@@ -240,6 +240,12 @@ export function insightOf(rows: Map<string, DayRow>, day: string, tz: string): s
   const main = row?.sleep?.main;
   if (!finite(perf) || !main) return null;
   const word = perf >= 85 ? "optimal" : perf >= 70 ? "sufficient" : "poor";
+  // Too little sleep comes first: no bedtime habit matters more (version 58).
+  const short = Math.round(row.sleep!.needHours * 60 - main.asleepMin);
+  if (short > row.sleep!.needHours * 60 * 0.15) {
+    const by = short < 60 ? `${short} minutes` : short % 60 ? `${Math.floor(short / 60)} h ${short % 60} min` : `${short / 60} h`;
+    return `Your sleep was ${word}. You slept ${by} less than you needed; an earlier night helps.`;
+  }
   const prior: number[] = [];
   for (let k = 1; k <= 14; k++) {
     const m = rows.get(addDays(day, -k))?.sleep?.main;
@@ -253,7 +259,5 @@ export function insightOf(rows: Map<string, DayRow>, day: string, tz: string): s
     return `Your sleep was ${word}. Consistency is the easiest win: you went to bed ${Math.abs(Math.round(shift))} minutes ${shift > 0 ? "later" : "earlier"} than usual.`;
   }
   if (finite(consistency) && consistency < 70) return `Your sleep was ${word}. Keeping a steadier bedtime and wake time would lift your consistency.`;
-  const need = row?.sleep ? row.sleep.needHours * 60 : null;
-  if (need && main.asleepMin < need * 0.85) return `Your sleep was ${word}. You slept ${Math.round(need - main.asleepMin)} minutes less than you needed; an earlier night helps.`;
   return `Your sleep was ${word}. You kept to your usual schedule and slept close to your need.`;
 }

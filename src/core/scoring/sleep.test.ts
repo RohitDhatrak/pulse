@@ -31,6 +31,7 @@ import {
   DEBT_TOLERANCE_MIN,
   heldNeedHours,
   needFallPerNightMin,
+  shortSleepMargin,
 } from "./sleep";
 
 const H = 3600;
@@ -81,8 +82,28 @@ describe("ChargeEffortRestScoringTest: Rest", () => {
     expect(rest(8 * H, 0.92, 1.5 * H, 2 * H, null, 0.8)).toBeCloseTo(100 * 0.5 + 92 * 0.2 + 87.5 * 0.2 + 80 * 0.1, EPS);
   });
 
-  it("duration dominates a short night (noop's case, at an 8 h need)", () => {
-    expect(rest(4 * H, 0.95, H, H, 8)).toBeCloseTo(50 * 0.5 + 95 * 0.2 + 100 * 0.2 + 50 * 0.1, EPS);
+  it("a short night is held to 5 points above its share of the need (version 58; noop's case scored 69)", () => {
+    expect(rest(4 * H, 0.95, H, H, 8)).toBe(50 + shortSleepMargin);
+  });
+
+  // Good nights in every other way: 97.6 % efficiency, 45 % restorative, consistency 80.
+  const night = (h: number, need = 7.8) => rest(h * H, 0.976, 0.2 * h * H, 0.25 * h * H, need, 0.8)!;
+
+  it("short nights at a 7.8 h need: 5 h is poor, 6 h sufficient, a full night unchanged", () => {
+    expect([7.8, 6, 5, 4, 3, 2].map((h) => Math.round(night(h)))).toEqual([96, 82, 69, 56, 43, 31]);
+  });
+
+  it("nights at 95 % of the need or more never meet the limit, and more sleep never scores lower", () => {
+    for (let h = 7.41; h <= 11; h += 0.1) {
+      const plain = Math.round((0.5 * Math.min(100, (h / 7.8) * 100) + 0.2 * 97.6 + 0.2 * 90 + 0.1 * 80) * 100) / 100;
+      expect(night(h)).toBe(plain);
+    }
+    for (let h = 0.5; h <= 11; h += 0.1) expect(night(h + 0.1)).toBeGreaterThanOrEqual(night(h));
+  });
+
+  it("the limit holds without stages too", () => {
+    expect(rest(4 * H, 0.95, null, null, 8, 0.8)).toBe(55);
+    expect(rest(4 * H, 0.95, null, null, 8, 0.8, { usualRestorative: 90 })).toBe(55);
   });
 
   it("a refined lower need raises duration; oversleep clamps at 100", () => {

@@ -15,7 +15,7 @@ flowchart LR
   M --> F["At least the floor: 7 h adults, 8 h at 13–17, 9 h to 12, sliding by age; at most 9.5 h"]
   D --> NEED[Sleep need]
   F --> NEED
-  NEED --> S["Sleep score: duration = asleep ÷ need (50 %)"]
+  NEED --> S["Sleep score: duration = asleep ÷ need (50 %), at most 5 above it (v58)"]
   NEED --> L["Debt: debt = max(0, 0.6 × debt + shortfall)"]
   NEED --> P["Sleep Planner: need + max(0, strain + 20 % of debt − naps) → bedtimes"]
 ```
@@ -359,6 +359,24 @@ A joined piece is not a nap: the ledger doesn't credit it again the next day, an
 on the demo database, a night split by an hour awake scored 63.7 against 90.9 unsplit; now it scores 86.2. The rule,
 the threshold and the owner's data are in [energy-bank](energy-bank.md) § Why version 53.
 
+## Why version 58: short nights scored too well
+
+**The problem.** Duration is half of Sleep Performance, and the other half stays high on a short night: people fall
+asleep faster, wake less and keep their stages. On the owner's data all 75 nights scored 75–97, and 4.65 h against a
+7.9 h need read 75, "sufficient".
+
+**The fix.** Sleep Performance = min(weighted sum, 100 × asleep ÷ need + `shortSleepMargin`), with a margin of **5**,
+with or without sleep stages. For a night that is good in every other way, at a 7.8 h need:
+
+| Slept | 7.8 h | 6 h | 5 h | 4 h | 3 h | 2 h |
+|---|---|---|---|---|---|---|
+| Version 57 | 96 | 84 | 78 | 71 | 65 | 58 |
+| **Version 58** | **96** | **82** | **69** | **56** | **43** | **31** |
+
+- A margin of 15 left the 4.65 h night at 74. A margin of 0 also cut 6 h to 77 and took points off mildly short nights.
+- Nights at 95 % of the need or more never meet the limit.
+- The Sleep page's insight now names a shortfall over 15 % of the need before it mentions bedtime.
+
 ## Constants
 
 | Constant | Value | Kind |
@@ -370,6 +388,7 @@ the threshold and the owner's data are in [energy-bank](energy-bank.md) § Why v
 | `minNeedNights` | 7 | unchanged |
 | `maxNeedHours` | 9.5 | unchanged |
 | Window | 28 nights | unchanged |
+| `shortSleepMargin` | 5 points | version 58: the most the score may exceed the share of the need slept; *tunable* |
 | `needFallPerNightMin` | 0.5 min | version 40; *tunable* (0.25 kept normal sleepers' need too high; 1 absorbed a 1 h cut within 8 weeks) |
 | `DEBT_CARRY` | 0.6, with the whole shortfall added | version 40; was 0.55 × (need + debt − slept); *tunable* |
 | `DEBT_TOLERANCE_MIN` | 30 min | version 40; *tunable* |
