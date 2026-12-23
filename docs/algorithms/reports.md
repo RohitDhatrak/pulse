@@ -43,7 +43,7 @@ flowchart LR
 | Input | Shape | Notes |
 |---|---|---|
 | `period` | `2026-W40` or `2026-10` | The `reports.period` key |
-| `rows` | `ReportDay[]` | Any span of days; all history is fine. Each row is `{ day, recovery, strain, sleepPerf, sleepHours, hrv, rhr, acwr, sleepConsistency }`, with nulls for missing values. U10 maps `daily_scores` and `daily_metrics` into it. The partial flag uses the first and last rows, so pass the full history. |
+| `rows` | `ReportDay[]` | Any span of days; all history is fine. Each row is `{ day, recovery, strain, sleepPerf, sleepHours, hrv, rhr, acwr, sleepConsistency }`, with nulls for missing values. U10 maps `daily_scores` and `daily_metrics` into it. The partial flag uses the first and last rows, so pass the full history. `rhr` is Google's daily resting heart rate on every day (version 57), as in Trends, never the sleeping heart rate Recovery uses. |
 | `impacts` | `TagImpact[]` | `journalImpact(entries, outcomes, periodBounds(period).end)`, or the latest result if per-period cost matters (see journal-impact.md) |
 
 ## Outputs

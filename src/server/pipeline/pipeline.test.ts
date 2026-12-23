@@ -85,6 +85,18 @@ describe("recompute on the 180-day seed", () => {
     expect(versions.map((r) => r.v)).toEqual([SCORING_VERSION]);
   });
 
+  it("reports average Google's daily resting HR, also after Recovery moves to the sleeping HR (version 57)", async () => {
+    const sources = new Set(allDays.map((d) => js<RecoveryRow>("recovery", d)?.inputs.rhrSource));
+    expect(sources.size).toBeGreaterThan(1); // the seed crosses the switch
+    const stored = await rows<{ period: string; data: { start: string; end: string; averages: { rhr: number | null } } }>(db, sql`select period, data from reports where user_id = ${USER}`);
+    expect(stored.length).toBeGreaterThan(20);
+    for (const { period, data } of stored) {
+      const xs = allDays.filter((d) => d >= data.start && d <= data.end).flatMap((d) => (metrics.get(d)?.rhr_bpm == null ? [] : [Number(metrics.get(d)!.rhr_bpm)]));
+      if (xs.length) expect(data.averages.rhr, period).toBeCloseTo(xs.reduce((x, y) => x + y, 0) / xs.length, 6);
+      else expect(data.averages.rhr, period).toBeNull();
+    }
+  });
+
   it("is deterministic: a second run reads no HR, writes nothing and leaves daily_scores byte-identical", async () => {
     const before = await dump(db, "daily_scores");
     const x0 = await xmins(db);

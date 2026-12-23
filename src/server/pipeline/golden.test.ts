@@ -1339,6 +1339,30 @@ const GOLDEN: Record<number, Record<string, string>> = {
     "intraday_series.stress": "e912545ff24786c6",
     "reports": "be4c6426fabb33a4",
   },
+  // 57: reports average Google's daily resting HR. Moved: reports, and the version stamps (strain's key).
+  57: {
+    "daily_scores.scoring_version": "a1ae2d1971b7acd5",
+    "daily_scores.strain": "cbbd31907ad8cf1e",
+    "daily_scores.activities": "1d2f8021722c6b84",
+    "daily_scores.session_rhr_bpm": "2f808b51bd7a0bc8",
+    "daily_scores.recovery": "e91551ac0de28d80",
+    "daily_scores.sleep": "b2e9985d583eb5e8",
+    "daily_scores.training_load": "23e5cc3c7495f08e",
+    "daily_scores.strain_target": "7ca068b25eb3b8bc",
+    "daily_scores.sleep_planner": "01f28ad33b68860f",
+    "daily_scores.energy_bank": "6f9afcaca29f4f40",
+    "daily_scores.stress": "dd4e2bb2c2474b08",
+    "daily_scores.health_monitor": "41cafe1769a092a4",
+    "daily_scores.healthspan": "0e9fb2c6aa0439be",
+    "daily_scores.fitness": "25d0e3cd10e4e971",
+    "daily_scores.journal_impact": "8d6e3d0889e6aa15",
+    "intraday_series.energy_bank": "5459587e4b001b28",
+    "intraday_series.hr": "5ca83bb68dad9033",
+    "intraday_series.load": "859d8876596ad379",
+    "intraday_series.still_hr": "137b4b39d61ba03e",
+    "intraday_series.stress": "e912545ff24786c6",
+    "reports": "b7fed3f86c172bf0",
+  },
 };
 
 // Numbers are rounded to 10 significant digits first, so a last-ulp difference in Math between Node

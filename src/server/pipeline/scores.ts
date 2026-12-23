@@ -761,7 +761,8 @@ export function recordOutcomes(f: Fold, d: Day, rec: RecoveryRow, sleep: SleepRo
     sleepPerf: sleep.performance,
     sleepHours: main ? (main.asleepMin + d.naps.reduce((a, n) => a + n.asleepMin, 0)) / 60 : null,
     hrv: rec.inputs.hrv,
-    rhr: rec.inputs.rhr ?? dm?.rhrBpm ?? null,
+    // One series for every day: Recovery's own resting HR moves from Google's daily value to the sleeping HR (version 57).
+    rhr: dm?.rhrBpm ?? null,
     acwr: tl.acwr,
     lightLoad: tl.lightLoad,
     sleepConsistency: sleep.consistency,

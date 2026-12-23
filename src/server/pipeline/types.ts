@@ -145,8 +145,10 @@ import type { StrainTarget } from "@/core/algorithms/strainTarget";
  * 56: Pulse Age's strength minutes come from the logs whatever the wear: a day without a logged workout is 0, not
  *     null when worn under 10 h awake. Skipping those days while counting every logged one inflated strength (a true
  *     30 min/week read 50 at half wear), so wearing the band less looked better (audit P5).
+ * 57: reports average Google's daily resting HR on every day. They took the value Recovery had used, which moves to the
+ *     sleeping HR (about 8 bpm lower) after its first two weeks, so every report then showed a false improvement.
  */
-export const SCORING_VERSION = 56;
+export const SCORING_VERSION = 57;
 
 export type PipelineOptions = {
   /** Whose data: every read and write is scoped to this user. */
