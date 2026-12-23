@@ -435,6 +435,101 @@ describe("google sync", () => {
     expect(await counts(third)).toMatchObject({ dailyMetrics: 0, hrSamples: 0 });
   });
 
+  describe("a band that uploads late", () => {
+    const H = 3_600_000;
+    const iso = (ms: number) => new Date(ms).toISOString();
+    const band = { platform: "FITBIT", recordingMethod: "PASSIVELY_MEASURED" };
+    /** One reading a minute, [from, to). */
+    const minutes = (from: number, to: number) =>
+      Array.from({ length: Math.round((to - from) / 60_000) }, (_, i) => ({ dataSource: band, heartRate: { beatsPerMinute: "61", sampleTime: { physicalTime: iso(from + i * 60_000) } } }));
+    const hrv = (d: string) => {
+      const [year, month, dd] = d.split("-").map(Number);
+      const p = structuredClone(fixture("daily-heart-rate-variability")[0]) as Obj;
+      (payload(p, "daily-heart-rate-variability") as Obj).date = { year, month, day: dd };
+      return p;
+    };
+    const stored = async (from: number, to: number) => (await readSamples(db, "hr", USER, from / 1000, to / 1000)).length;
+    const DAYS = ["2026-10-03", "2026-10-04", "2026-10-05", "2026-10-06", "2026-10-07", "2026-10-08"];
+    const hrvDays = async () => (await db.select().from(dailyMetrics)).filter((r) => r.hrvMs != null && r.day > "2026-10-02").map((r) => r.day).sort();
+
+    /** The clock runs past the usual one-day token. */
+    const longGrant = () => db.update(oauthTokens).set({ expiresAt: NOW / 1000 + 30 * 86_400 });
+
+    /** Connected and in sync at NOW, then six days of runs that find nothing. */
+    async function silent() {
+      await longGrant();
+      data["heart-rate"] = minutes(NOW - H, NOW);
+      const s = setup();
+      await s.source.pull(USER);
+      for (let i = 0; i < 12; i++) {
+        s.advance(12 * H);
+        await s.source.pull(USER);
+      }
+      return { ...s, now: NOW + 144 * H };
+    }
+
+    it("six silent days, then everything at once: no heart rate or daily value is lost", async () => {
+      const s = await silent();
+      data["heart-rate"].push(...minutes(NOW, s.now));
+      data["daily-heart-rate-variability"].push(...DAYS.map(hrv));
+      s.advance(15 * 60_000);
+      await s.source.pull(USER);
+      expect(await stored(NOW, s.now)).toBe(144 * 60);
+      expect(await hrvDays()).toEqual(DAYS);
+    });
+
+    it("the newest data first: the older days are filled in by the next local day's first run", async () => {
+      const s = await silent();
+      data["heart-rate"].push(...minutes(s.now - H, s.now));
+      s.advance(15 * 60_000);
+      await s.source.pull(USER);
+      data["heart-rate"].push(...minutes(NOW, s.now - H));
+      data["daily-heart-rate-variability"].push(...DAYS.map(hrv));
+      s.advance(24 * H);
+      await s.source.pull(USER);
+      expect(await stored(NOW, s.now)).toBe(144 * 60);
+      expect(await hrvDays()).toEqual(DAYS);
+    });
+
+    it("the live view opened before the morning's full sync does not hide the evening before", async () => {
+      const lastUpload = Date.parse("2026-10-02T16:30:00Z"); // 22:00 local
+      const midnight = Date.parse("2026-10-02T18:30:00Z");
+      data["heart-rate"] = minutes(lastUpload - H, lastUpload);
+      const s = setup();
+      s.advance(lastUpload - NOW);
+      await s.source.pull(USER);
+      s.advance(9 * H); // 07:00: a full run after midnight, before the band uploads
+      await s.source.pull(USER);
+      data["heart-rate"].push(...minutes(lastUpload, lastUpload + 9 * H));
+      s.advance(60_000);
+      await s.source.pullHeartRate!(USER);
+      s.advance(15 * 60_000);
+      await s.source.pull(USER);
+      expect(await stored(lastUpload, midnight)).toBe(120);
+    });
+
+    it("only the day's first run looks far back; the rest of the day keeps the short overlap", async () => {
+      await longGrant();
+      data["heart-rate"] = minutes(NOW - H, NOW);
+      const { source, calls, advance } = setup();
+      await source.pull(USER);
+      const from = (type: string) => calls.filter((c) => c.type === type && c.filter).map((c) => lowerBound(c.filter))[0];
+      advance(24 * H);
+      calls.length = 0;
+      await source.pull(USER);
+      expect(from("daily-heart-rate-variability")).toBe("2026-09-03");
+      expect(from("heart-rate")).toBe("2026-09-24T18:30:00.000Z");
+      data["heart-rate"].push(...minutes(NOW + 23 * H, NOW + 24 * H));
+      advance(15 * 60_000);
+      await source.pull(USER);
+      calls.length = 0;
+      advance(15 * 60_000);
+      await source.pull(USER);
+      expect(from("daily-heart-rate-variability")).toBe("2026-09-30");
+      expect(from("heart-rate")).toBe("2026-10-03T04:59:00.000Z");
+    });
+  });
+
   it("a failed backfill resumes from its last committed chunk", async () => {
     let fail = true;
     const { source, calls } = setup({
@@ -482,11 +577,24 @@ describe("pullHeartRate (the live view's pull)", () => {
     expect(await state("heart-rate")).toBeUndefined(); // the full sync's cursor is not moved
   });
 
-  it("with nothing stored (or only older days), starts at today's local midnight", async () => {
+  it("with nothing stored, starts at today's local midnight", async () => {
+    const { source, calls } = setup();
+    await source.pullHeartRate!(USER);
+    expect(lowerBound(calls[0].filter)).toBe("2026-10-01T18:30:00.000Z"); // 00:00 in Asia/Kolkata
+  });
+
+  it("from yesterday's newest sample when today has none, so the evening before is not skipped", async () => {
+    const { source, calls } = setup();
+    await writeSamples(db, "hr", USER, [{ ts: sec("2026-10-01T16:30:00Z"), v: 60 }]);
+    await source.pullHeartRate!(USER);
+    expect(lowerBound(calls[0].filter)).toBe("2026-10-01T16:20:00.000Z");
+  });
+
+  it("leaves an older gap to the full sync: storing today's samples would hide it", async () => {
     const { source, calls } = setup();
     await writeSamples(db, "hr", USER, [{ ts: sec("2026-09-28T05:00:00Z"), v: 60 }]);
     await source.pullHeartRate!(USER);
-    expect(lowerBound(calls[0].filter)).toBe("2026-10-01T18:30:00.000Z"); // 00:00 in Asia/Kolkata
+    expect(calls).toHaveLength(0);
   });
 
   it("does not retry a 429: it throws at once for the worker to stop", async () => {

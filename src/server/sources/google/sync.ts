@@ -47,7 +47,7 @@ export const BACKFILL_DAYS = 180;
 /** The sync_state row for the paired-device check; its lastError holds NO_PAIRED_DEVICE while the account has none. */
 export const DEVICES_KEY = "paired-devices";
 export const NO_DEVICE_ERROR = `[google] ${DEVICES_KEY}: NO_PAIRED_DEVICE`;
-/** daily-*, sleep, exercise, sample types and rollups re-fetch this many local days before synced_through. */
+/** daily-*, sample types and rollups re-fetch at least this many local days before synced_through. */
 const OVERLAP_DAYS = 3;
 /**
  * Sleep and exercise re-fetch further back: a session deleted in Google Health is only pruned when its window is
@@ -55,7 +55,18 @@ const OVERLAP_DAYS = 3;
  * ponytail: older deletions stay; widen toward BACKFILL_DAYS if that is seen.
  */
 const SESSION_OVERLAP_DAYS = 30;
-/** heart-rate and steps re-fetch from synced_through minus this. */
+/**
+ * synced_through moves on even when Google had nothing yet, so a band that uploads days late needs a longer look back.
+ * Each type's first run of a local day goes this far: a page or a few per type, once a day. It also catches values
+ * Google works out late, and days entered or uploaded after newer ones.
+ */
+const DEEP_OVERLAP_DAYS = 30;
+/**
+ * The same for heart-rate and steps, about 8 pages a day of heart rate. Fitbit bands keep 5 to 7 days of minute detail
+ * (Fitabase, Fitbit's community answers), so nothing older can still arrive.
+ */
+const INTRADAY_DEEP_DAYS = 8;
+/** heart-rate and steps re-fetch from the newest stored sample (or synced_through, if earlier) minus this. */
 const INTRADAY_OVERLAP_S = 3600;
 /** The live heart-rate pull re-fetches from the newest stored sample minus this. */
 export const LIVE_OVERLAP_S = 600;
@@ -128,6 +139,8 @@ export function createGoogleSource(deps: SyncDeps): Source {
         log.error(err instanceof GoogleError ? err.message : "[sync] pairedDevices: internal error");
       }
 
+      // Read before any job runs: how long the band has been silent.
+      const lastHr = await w.lastSample(db, "hr");
       for (const job of JOBS) {
         await setState(db, job.key, { lastAttemptAt: nowS() });
         try {
@@ -157,15 +170,7 @@ export function createGoogleSource(deps: SyncDeps): Source {
         } else if (backfilling) {
           from = st.syncedThrough!; // the last committed chunk's end
         } else {
-          const through = st.syncedThrough!;
-          from = localMidnight(addDays(localDay(through, tz), -(job.kind === "sleep" || job.kind === "exercise" ? SESSION_OVERLAP_DAYS : OVERLAP_DAYS)), tz);
-          if (job.kind === "hr" || job.kind === "steps") {
-            // From the last sample too, not just the cursor, so a band that uploads hours late is not
-            // lost behind a 1-hour overlap.
-            // ponytail: a band silent for more than OVERLAP_DAYS loses the older part; widen if seen.
-            const last = (await w.lastSample(db, job.kind)) ?? Infinity;
-            from = Math.max(from, minute(Math.min(through, last + 1) - INTRADAY_OVERLAP_S));
-          }
+          from = await refetchFrom(job, st.syncedThrough!, today);
         }
 
         // heart-rate one local day at a time, each page mapped as it arrives: a day can be 86k points (one a second),
@@ -187,19 +192,40 @@ export function createGoogleSource(deps: SyncDeps): Source {
         }
         if (backfilling) await setState(db, job.key, { syncedThrough: t, backfillDaysDone: BACKFILL_DAYS });
       }
+
+      /** Where a job past its backfill starts again. */
+      async function refetchFrom(job: Job, through: number, today: string): Promise<number> {
+        const throughDay = localDay(through, tz);
+        const daysBefore = (day: string, n: number) => localMidnight(addDays(day, -n), tz);
+        const firstRunToday = throughDay < today;
+        const intradayDeep = daysBefore(today, INTRADAY_DEEP_DAYS);
+        if (job.kind === "hr" || job.kind === "steps") {
+          if (firstRunToday) return Math.min(intradayDeep, minute(through - INTRADAY_OVERLAP_S));
+          // From the last sample too, not just the cursor, so a band that uploads late is not lost behind the overlap.
+          const last = (await w.lastSample(db, job.kind)) ?? Infinity;
+          return Math.max(intradayDeep, minute(Math.min(through, last + 1) - INTRADAY_OVERLAP_S));
+        }
+        const usual = daysBefore(throughDay, job.kind === "sleep" || job.kind === "exercise" ? SESSION_OVERLAP_DAYS : OVERLAP_DAYS);
+        if (firstRunToday) return Math.min(usual, daysBefore(today, DEEP_OVERLAP_DAYS));
+        // While the band is silent every run reaches back to its last heart rate, so its days fill in as soon as they upload.
+        return lastHr === null ? usual : Math.min(usual, Math.max(intradayDeep, daysBefore(localDay(lastHr, tz), 0)));
+      }
     },
 
     /**
-     * The live heart-rate view's pull: one heart-rate list from the newest stored sample (less LIVE_OVERLAP_S, never
-     * before today's local midnight) to now, written as the hr job writes it (merge, dirty days for the next
-     * recompute). sync_state is left alone: the full sync's overlap re-reads this stretch anyway. No retries, so a
-     * 429 or a revoked grant throws at once for the caller to back off.
+     * The live heart-rate view's pull: one heart-rate list from the newest stored sample (less LIVE_OVERLAP_S) to now,
+     * written as the hr job writes it (merge, dirty days for the next recompute). sync_state is left alone. The full
+     * sync starts from the newest stored sample, so this must never skip a stretch: it starts before midnight when the
+     * newest sample is yesterday's, and leaves a longer gap to the full sync. No retries, so a 429 or a revoked grant
+     * throws at once for the caller to back off.
      */
     async pullHeartRate(userId: number) {
       const t = nowS();
       const w = writer(tz, userId);
+      const today = localDay(t, tz);
       const last = await w.lastSample(db, "hr");
-      const start = Math.max(localMidnight(localDay(t, tz), tz), minute((last ?? 0) - LIVE_OVERLAP_S));
+      if (last !== null && last < localMidnight(addDays(today, -1), tz)) return;
+      const start = last === null ? localMidnight(today, tz) : minute(last - LIVE_OVERLAP_S);
       if (start >= t) return;
       const win = { start, end: t };
       await w.writeHr(db, await heartRate(createGoogleClient({ ...deps, userId, maxTries: 1 }), win), win);
