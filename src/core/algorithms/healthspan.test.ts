@@ -74,14 +74,14 @@ describe("the reference: a person who meets health guidelines (SCORING_VERSION 1
     }
   });
 
-  it("the targets: VO2max median, 8,000 steps (6,000 from 65), 100 + 15 zone minutes, SRI 81, resting HR 60 / 64", () => {
+  it("the targets: VO2max median, 8,000 steps (6,000 from 65), 150 + 15 zone minutes, SRI 81, resting HR 60 / 64", () => {
     expect(ref).toEqual({
       vo2max: 42.4, // FRIEND 30–39 median for men (was the 75th percentile, 49.2)
       restingHr: 60,
       steps: 8000,
       sleepHours: 7.5,
       sri: 81,
-      zone13: 100,
+      zone13: 150,
       zone45: 15,
       strength: 40,
       leanMass: 18.9,
@@ -268,7 +268,7 @@ describe("activity on rolling 7-day windows (SCORING_VERSION 19)", () => {
     // Days 1–7: no zone time; days 8–14: 150 min/week. Windows end on days 4–14 (≥ 4 days each).
     const days = series(14, (ago) => ({ zone13Min: ago < 7 ? 150 / 7 : 0 }));
     const r = run(days);
-    const lnAt = (w: number) => piecewiseLinear(curves.zone13, w) - piecewiseLinear(curves.zone13, 100);
+    const lnAt = (w: number) => piecewiseLinear(curves.zone13, w) - piecewiseLinear(curves.zone13, healthspanConfig.reference.zone13);
     const windows: number[] = [];
     for (let end = 1; end <= 14; end++) {
       const inWin = Array.from({ length: 7 }, (_, k) => end - k).filter((d) => d >= 1);
@@ -520,7 +520,7 @@ const p40: HealthspanProfile = { age: 40, sex: "male", heightCm: 178 };
 const pct = (xs: number[], p: number) => [...xs].sort((a, b) => a - b)[Math.floor((p / 100) * (xs.length - 1))];
 
 describe("simulations", () => {
-  it("population: median Δ +4…+8 at every age and sex, some younger, none at the clamp (version 18: +10, 0% younger)", () => {
+  it("population: median Δ +4…+8 at every age and sex, some younger, at most 1 % at the clamp (version 18: +10, 0% younger)", () => {
     for (const sex of ["male", "female"] as const) {
       for (const age of [25, 40, 55, 70, 85]) {
         const r = rng(age * 7 + (sex === "male" ? 1 : 2));
@@ -533,7 +533,8 @@ describe("simulations", () => {
             steps: Math.exp(Math.log(age < 60 ? 6800 : 5500) + 0.45 * r.g()),
             sleepHours: 6.8 + 0.6 * r.g(),
             sri: Math.min(95, 78 + 9 * r.g()),
-            zone13Min: r.rnd() < 0.3 ? 0 : Math.exp(Math.log(60) + 0.9 * r.g()) / 7,
+            // 60 min/week from 50 % of reserve is about 90 from 40 % (version 59): the old and new reference's ratio.
+            zone13Min: r.rnd() < 0.3 ? 0 : Math.exp(Math.log(90) + 0.9 * r.g()) / 7,
             zone45Min: r.rnd() < 0.5 ? 0 : Math.exp(Math.log(15) + r.g()) / 7,
             strengthMin: r.rnd() < 0.65 ? 0 : Math.exp(Math.log(60) + 0.6 * r.g()) / 7,
             vo2maxDaily: p50 + (iqr / 1.35) * r.g(),
@@ -545,7 +546,8 @@ describe("simulations", () => {
         expect(pct(ds, 50)).toBeGreaterThan(4);
         expect(pct(ds, 50)).toBeLessThan(8);
         expect(ds.filter((d) => d < 0).length / ds.length).toBeGreaterThanOrEqual(0.03);
-        expect(ds.filter((d) => Math.abs(d) >= 15)).toHaveLength(0);
+        // No zone time at all costs about a year more since version 59 (reference 150), so the worst profiles reach it.
+        expect(ds.filter((d) => Math.abs(d) >= 15).length / ds.length).toBeLessThanOrEqual(0.01);
       }
     }
   });

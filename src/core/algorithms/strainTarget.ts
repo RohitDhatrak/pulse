@@ -52,7 +52,7 @@ export const strainTargetConfig = {
    */
   breakDays: 5,
   /**
-   * The least the typical session can be, in TRIMP (version 48): about Strain 8, half an hour in zone 1 or a quarter
+   * The least the typical session can be, in TRIMP (version 48): about Strain 8, half an hour in zone 1 (a brisk walk) or a quarter
    * in zone 2. Below it the target is a starter, not your own, so it shows as an estimate and never as "returning".
    */
   starterSession: 30,

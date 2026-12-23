@@ -1387,6 +1387,31 @@ const GOLDEN: Record<number, Record<string, string>> = {
     "intraday_series.stress": "e912545ff24786c6",
     "reports": "0e4fbdf2a6ac42dc",
   },
+  // 59: heart-rate zone 1 from 40 % of reserve and Pulse Age's zones 1–3 reference at 150. Moved: strain and activities,
+  // and what reads load or zones.
+  59: {
+    "daily_scores.scoring_version": "270119767d8a9c3f",
+    "daily_scores.strain": "82262ad1a6e72ae8",
+    "daily_scores.activities": "7b03fb3c42d680a4",
+    "daily_scores.session_rhr_bpm": "2f808b51bd7a0bc8",
+    "daily_scores.recovery": "73d77851573e6fe5",
+    "daily_scores.sleep": "59f88427ca6f6770",
+    "daily_scores.training_load": "7713cd13942730f7",
+    "daily_scores.strain_target": "c9f195ca0f0b0f68",
+    "daily_scores.sleep_planner": "b376a3d260b31a87",
+    "daily_scores.energy_bank": "4b1d7e6ffc66e3f2",
+    "daily_scores.stress": "dd4e2bb2c2474b08",
+    "daily_scores.health_monitor": "41cafe1769a092a4",
+    "daily_scores.healthspan": "f99892ffc66d8629",
+    "daily_scores.fitness": "25d0e3cd10e4e971",
+    "daily_scores.journal_impact": "f9d875cc59c830ca",
+    "intraday_series.energy_bank": "536f60e9418f88aa",
+    "intraday_series.hr": "5ca83bb68dad9033",
+    "intraday_series.load": "741b8ed6115f0272",
+    "intraday_series.still_hr": "137b4b39d61ba03e",
+    "intraday_series.stress": "e912545ff24786c6",
+    "reports": "97d3cc9759135cbb",
+  },
 };
 
 // Numbers are rounded to 10 significant digits first, so a last-ulp difference in Math between Node

@@ -126,6 +126,12 @@ The days below 15 are the training block (two sessions or long rides), the short
    - E₀ = **69.4**, and it ends at **36.6**.
    - Top drains: Ride 9.1, Activity 0.9.
 
+## Version 59: load from 40 % of reserve
+
+Zone weight 1 starts at 40 % of heart-rate reserve (was 50 %), so easy activity drains a little. `k1` is unchanged: the
+average end of day went from 31.1 to 30.3 on the owner's data (version 57 to 59, so it includes version 58's shorter-night
+starts), and the median from 30.0 to 29.6 on the demo user. Days ending at 0–1 did not change (5 and 7).
+
 ## Why version 54: the bank stopped at midnight
 
 **The problem.** The bank ran on the calendar day's minutes and stopped at tonight's bedtime only when that was before

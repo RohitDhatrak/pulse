@@ -396,6 +396,13 @@ identical.
 **On the owner's data** (local copy, full history): no day has passed the ratio gates yet, so there is no monotony
 and nothing changes.
 
+## Why version 59: zone 1 from 40 % of reserve
+
+TRIMP now counts minutes from 40 % of heart-rate reserve (was 50 %). `acwrChronicFloor`, `minSeenLoad` and the bands
+are unchanged. On the demo user, days ramping down went from 62 to 47 and in the sweet spot from 81 to 96; building
+fast (5) and spiking (18) did not move. The owner's load is still light on every day.
+See [strain-target](strain-target.md) § Why version 59.
+
 ## Constants
 
 | Constant | Value | Kind |

@@ -49,3 +49,15 @@ describe("one workout per session (SCORING_VERSION 51)", () => {
     expect((await getActivity("hc-copy", ctxFor(copy)))?.id).toBe(w.id);
   });
 });
+
+describe("a strength session's insight", () => {
+  it("says why Strain is low when little of it reached a zone, and only for strength", async () => {
+    const copy = await copyDb(db);
+    const last = async (type: string) => (await row<{ id: string }>(copy, sql`select id from exercises where user_id = ${USER} and type = ${type} order by start_ts desc limit 1`))!.id;
+    const [lift, run] = [await last("STRENGTH_TRAINING"), await last("RUNNING")];
+    await copy.execute(sql`update daily_scores set activities = (select jsonb_agg(a || '{"zoneSeconds":[120,0,0,0,0]}'::jsonb) from jsonb_array_elements(activities) a)
+      where user_id = ${USER} and jsonb_array_length(activities) > 0`);
+    expect((await getActivity(lift, ctxFor(copy)))?.insight).toMatch(/^Lifting raises your heart rate less than cardio/);
+    expect((await getActivity(run, ctxFor(copy)))?.insight).toBeNull();
+  });
+});

@@ -84,8 +84,8 @@ describe("energyBank", () => {
 
 describe("minuteLoad", () => {
   it("gives the Edwards zone weight by %HRR", () => {
-    // RHR 60, HRmax 160: 50 % HRR is 110 bpm, 90 % is 150.
-    expect(minuteLoad([null, 100, 110, 125, 150, 170], 60, 160)).toEqual([null, 0, 1, 2, 5, 5]);
+    // RHR 60, HRmax 160: 40 % HRR is 100 bpm, 90 % is 150.
+    expect(minuteLoad([null, 99, 100, 125, 150, 170], 60, 160)).toEqual([null, 0, 1, 2, 5, 5]);
   });
 });
 

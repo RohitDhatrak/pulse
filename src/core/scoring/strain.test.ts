@@ -5,6 +5,7 @@ import {
   banisterBWomen,
   banisterDailyCeiling,
   edwardsTRIMP,
+  edwardsZones,
   effectiveEffort,
   effortFromStrainScale,
   estimateHRmax,
@@ -24,6 +25,7 @@ import {
   zoneMinutes,
   zoneWeight,
 } from "./strain";
+import { zoneEdges } from "./zones";
 import type { HrSample } from "./types";
 
 const EPS = 9; // toBeCloseTo digits ≈ 1e-9
@@ -161,7 +163,7 @@ describe("StrainBanisterDenominatorTest", () => {
     const rest = 60;
     const max = 190;
     const bpm = (pct: number) => Math.round(rest + ((max - rest) * pct) / 100);
-    const lifting = Array.from({ length: 3600 }, (_, i) => ({ ts: i, bpm: i % 180 < 30 ? bpm(85) : bpm(40) }));
+    const lifting = Array.from({ length: 3600 }, (_, i) => ({ ts: i, bpm: i % 180 < 30 ? bpm(85) : bpm(35) }));
     const walking = every(bpm(58), 3600);
     const liftEd = strain(lifting, max, rest, "edwards")!;
     const walkEd = strain(walking, max, rest, "edwards")!;
@@ -171,10 +173,21 @@ describe("StrainBanisterDenominatorTest", () => {
     expect(liftBa / walkBa).toBeGreaterThan(liftEd / walkEd);
   });
 
-  it("a session below the 50% floor scores nothing under Edwards", () => {
-    const hour = every(Math.round(60 + 130 * 0.45), 3600);
+  it("a brisk walk at 45% of reserve scores (version 59; it was 0 under a 50% floor)", () => {
+    const walk = strainDetail(every(Math.round(60 + 130 * 0.45), 45 * 60), 190, 60)!;
+    expect(walk.trimp).toBeCloseTo(45, 6);
+    expect(toStrainScale(walk.effort)).toBeCloseTo(9.05, 1);
+  });
+
+  it("zone 1 starts at 40% and zone 2 at 60%, the same edges as the zone charts", () => {
+    expect([39, 40, 59, 60, 70, 80, 90].map((b) => zoneWeight(b, 0, 100))).toEqual([0, 1, 1, 2, 3, 4, 5]);
+    expect([...edwardsZones].reverse().map(([pct, w]) => [pct / 100, w])).toEqual(zoneEdges.map((e, i) => [e, i + 1]));
+  });
+
+  it("a session below the 40% floor scores nothing under Edwards", () => {
+    const hour = every(Math.round(60 + 130 * 0.35), 3600);
     expect(strain(hour, 190, 60, "edwards")).toBe(0);
-    expect(strain(hour, 190, 60, "banister")!).toBeGreaterThan(40);
+    expect(strain(hour, 190, 60, "banister")!).toBeGreaterThan(30);
   });
 });
 

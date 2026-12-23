@@ -86,8 +86,8 @@ export const SCORE_DOCS: ScoreDoc[] = [
           "Each minute earns points by how hard your heart works, as a share of your heart-rate reserve: the gap between your resting and max heart rate.",
         ],
         rows: [
-          { term: "Below 50%", detail: "0\u00a0points a minute" },
-          { term: "50-59%", detail: "1\u00a0point a minute" },
+          { term: "Below 40%", detail: "0\u00a0points a minute" },
+          { term: "40-59%", detail: "1\u00a0point a minute" },
           { term: "60-69%", detail: "2\u00a0points a minute" },
           { term: "70-79%", detail: "3\u00a0points a minute" },
           { term: "80-89%", detail: "4\u00a0points a minute" },
@@ -110,7 +110,7 @@ export const SCORE_DOCS: ScoreDoc[] = [
         title: "Limits",
         paragraphs: [
           "Strain needs at least 600 heart-rate readings, or 20 spread over at least 10\u00a0minutes; otherwise the day shows Not enough data. Today’s Strain is a running total until midnight. Each activity also gets its own Strain from the heart rate during it.",
-          "Heart rate misses effort that barely raises it, such as heavy lifting with long rests. The zone chart and Strain use the same five zones on your heart-rate reserve (max minus resting heart rate): Zone 1 starts at resting + 50% of the reserve, then 60, 70, 80 and 90%. Below Zone 1 is not counted as a zone.",
+          "Heart rate misses effort that barely raises it, such as heavy lifting with long rests. The zone chart and Strain use the same five zones on your heart-rate reserve (max minus resting heart rate): Zone 1 starts at resting + 40% of the reserve, then 60, 70, 80 and 90%. Below Zone 1 is not counted as a zone.",
         ],
       },
     ],
@@ -124,7 +124,7 @@ export const SCORE_DOCS: ScoreDoc[] = [
       {
         title: "What goes in",
         rows: [
-          { term: "Your typical session", detail: "The middle of your training days over the last 28\u00a0days (rest days left out), measured in heart-rate load. It can rise at most 10% a month. Until you have training days of your own, a starter session of about Strain 8 (half an hour in heart-rate zone 1) stands in, marked as an estimate." },
+          { term: "Your typical session", detail: "The middle of your training days over the last 28\u00a0days (rest days left out), measured in heart-rate load. It can rise at most 10% a month. Until you have training days of your own, a starter session of about Strain 8 (half an hour in heart-rate zone 1, such as a brisk walk) stands in, marked as an estimate." },
           { term: "Today’s Recovery, against your usual", detail: "Compared with your own last 28\u00a0days of Recovery. Without a Recovery score there is no target." },
           { term: "Training load (ACWR)", detail: "Your recent heart-rate load (a weighted average, most of it the last week or two) against your longer-term load, up to yesterday." },
         ],
@@ -262,7 +262,7 @@ export const SCORE_DOCS: ScoreDoc[] = [
           { term: "Steps", detail: "Reference 8,000 a day, more steps count up to 10,000. From 55 to 65 both ease down by 2,000." },
           { term: "Sleep hours", detail: "Reference 7.5\u00a0hours; 7\u00a0hours or more scores the same. Short sleep adds years; long sleep doesn’t." },
           { term: "Sleep consistency", detail: "Reference 81, the median in a large UK study." },
-          { term: "Heart rate zones 1-3", detail: "Time at 50-80% of your heart-rate reserve, on days you wore Pulse at least 10\u00a0hours awake. Reference 100\u00a0minutes a week." },
+          { term: "Heart rate zones 1-3", detail: "Time at 40-80% of your heart-rate reserve, on days you wore Pulse at least 10\u00a0hours awake. Reference 150\u00a0minutes a week." },
           { term: "Heart rate zones 4-5", detail: "Time at 80% of your heart-rate reserve and above, on the same days. Reference 15\u00a0minutes a week." },
           { term: "Strength activity", detail: "Logged strength workouts. Reference 40\u00a0minutes a week; more adds nothing. With none logged in 6\u00a0months it doesn’t count either way, and it counts more fully the more workouts you log (a single one counts for little)." },
           { term: "Lean body mass", detail: "Fat-free mass for your height. Needs weight, body fat and height; without them it counts as typical for your age." },

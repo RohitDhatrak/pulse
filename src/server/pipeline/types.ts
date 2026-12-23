@@ -149,8 +149,11 @@ import type { StrainTarget } from "@/core/algorithms/strainTarget";
  *     sleeping HR (about 8 bpm lower) after its first two weeks, so every report then showed a false improvement.
  * 58: Sleep Performance is at most 5 points above the share of your need you slept: a 4.65 h night against a 7.9 h need
  *     read 75, "sufficient", on its efficiency, stages and regularity. Recovery's sleep term and the Energy Bank follow.
+ * 59: heart-rate zone 1 starts at 40 % of reserve (was 50) in Strain, the zone charts, Pulse Age and the Energy Bank,
+ *     and Pulse Age's zones 1–3 reference is 150 min/week (was 100, to make up for the missed minutes). On the owner's
+ *     data 52 of 61 walks scored Strain 0, and moderate minutes were undercounted about 3.5 times.
  */
-export const SCORING_VERSION = 58;
+export const SCORING_VERSION = 59;
 
 export type PipelineOptions = {
   /** Whose data: every read and write is scoped to this user. */

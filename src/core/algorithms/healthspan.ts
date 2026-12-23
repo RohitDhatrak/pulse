@@ -168,7 +168,8 @@ export const healthspanConfig = {
     restingHr: { male: 60, female: 64 },
     sleepHours: 7.5,
     sri: 81.0,
-    zone13: 100,
+    /** WHO's 150 min of moderate activity, counted from 40 % of reserve (version 59; was 100, from 50 %). */
+    zone13: 150,
     zone45: 15,
     strength: 40,
     leanMass: { male: 18.9, female: 15.4 },

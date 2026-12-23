@@ -160,9 +160,9 @@ export const hrDay: HrSeries = {
     const run = h > 11.25 && h < 12.25 ? 85 : 0
     return { t, bpm: Math.round(base + run + noise(i) * 14) }
   }),
-  // Five zones on heart-rate reserve for resting 56 and max 186 (reserve 130): 56 + 50/60/70/80/90% of 130.
+  // Five zones on heart-rate reserve for resting 56 and max 186 (reserve 130): 56 + 40/60/70/80/90% of 130.
   zones: [
-    { zone: 1, label: "Zone 1", min: 121, max: 133 },
+    { zone: 1, label: "Zone 1", min: 108, max: 133 },
     { zone: 2, label: "Zone 2", min: 134, max: 146 },
     { zone: 3, label: "Zone 3", min: 147, max: 159 },
     { zone: 4, label: "Zone 4", min: 160, max: 172 },
@@ -184,7 +184,7 @@ export const zones: ZoneRow[] = [
   { zone: 4, label: "Zone 4", min: 160, max: 172, seconds: 840, typical: { seconds: 600, share: 0.08 } },
   { zone: 3, label: "Zone 3", min: 147, max: 159, seconds: 1360, typical: { seconds: 1500, share: 0.17 } },
   { zone: 2, label: "Zone 2", min: 134, max: 146, seconds: 2108, typical: { seconds: 2400, share: 0.25 } },
-  { zone: 1, label: "Zone 1", min: 121, max: 133, seconds: 5371, typical: { seconds: 4800, share: 0.48 } },
+  { zone: 1, label: "Zone 1", min: 108, max: 133, seconds: 5371, typical: { seconds: 4800, share: 0.48 } },
 ]
 export const recoveryBreakdown: StackedSegment[] = [
   { key: "green", label: "Green (67-100%)", count: 4, color: "recovery-green" },

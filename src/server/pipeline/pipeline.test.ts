@@ -1210,7 +1210,7 @@ describe("Google's inputs first (docs/research/google-vs-pulse-metrics.md)", () 
     for (const d of [dayAt(120), dayAt(157)]) {
       const s1 = js<Stage1Day>("strain", d);
       const reserve = s1.maxHr - s1.restingHr;
-      expect(s1.zoneLower).toEqual([0.5, 0.6, 0.7, 0.8, 0.9].map((e) => Math.round((s1.restingHr + e * reserve) * 10) / 10));
+      expect(s1.zoneLower).toEqual([0.4, 0.6, 0.7, 0.8, 0.9].map((e) => Math.round((s1.restingHr + e * reserve) * 10) / 10));
       expect(s1.zoneSeconds).toHaveLength(5);
     }
   });

@@ -89,7 +89,7 @@ export async function getActivity(requestedId: string, ctx: QueryCtx): Promise<A
     strain: a?.effort != null ? ok(toStrain(a.effort)) : none(reason),
     dayStrain: row?.s1?.effort != null ? toStrain(row.s1.effort) : null,
     stats,
-    insight: a && a.hrCount > 0 ? zoneInsight(a.zoneSeconds) : null,
+    insight: a && a.hrCount > 0 ? (zoneInsight(a.zoneSeconds) ?? (kind === "strength" ? LIFTING : null)) : null,
     hr: hrChartOf(ctx, row, e.day, e.day === todayOf(ctx), series, recent.filter((y) => y.id === id), e.startTs - 600, e.endTs + 600),
     zones: a ? withTypical(zoneRows(row, a.zoneSeconds), same.flatMap((x) => { const z = statOf(x)?.zoneSeconds; return z ? [z] : []; })) : none(reason),
     maxHr: row?.s1?.maxHr ?? ctx.profile.maxHr,
@@ -115,6 +115,9 @@ export function withTypical(m: Metric<ZoneRow[]>, prior: number[][]): Metric<Zon
     })),
   };
 }
+
+/** A strength session with little zone time: why its Strain is low. */
+const LIFTING = "Lifting raises your heart rate less than cardio, so its Strain reads low. The minutes still count toward your Pulse Age.";
 
 /** Seconds per zone, Zone 1 to Zone 5. */
 function zoneInsight(seconds: number[]): string | null {

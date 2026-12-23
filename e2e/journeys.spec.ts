@@ -64,8 +64,8 @@ test("3. workout review: Strain → activity → HR and zones", async ({ page })
   await expect(page).toHaveURL(/\/activity\/[^/]+$/);
   await expect(page.getByRole("heading", { level: 1, name: "Running" })).toBeVisible();
   await expect(page.getByRole("region", { name: "Heart rate" }).getByRole("figure")).toBeVisible();
-  // Google's four named zones: Light, Moderate, Vigorous, Peak (853da01).
-  await expect(page.getByRole("region", { name: "Time in zones" }).getByRole("listitem")).toHaveCount(4);
+  // Five zones on heart-rate reserve, Zone 1 to Zone 5.
+  await expect(page.getByRole("region", { name: "Time in zones" }).getByRole("listitem")).toHaveCount(5);
   await page.getByRole("link", { name: "Back" }).click();
   await expect(page).toHaveURL(url(withDay("/strain", d)));
 });

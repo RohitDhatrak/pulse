@@ -18,10 +18,10 @@ describe("HrZonesTest", () => {
 });
 
 describe("zones", () => {
-  it("five zones on heart-rate reserve: resting + 50/60/70/80/90% of (max − resting), top zone open", () => {
+  it("five zones on heart-rate reserve: resting + 40/60/70/80/90% of (max − resting), top zone open", () => {
     const zs = zones(60, 200); // reserve 140
-    expect(zs.zones.map((z) => z.lower)).toEqual([130, 144, 158, 172, 186]);
-    expect([129, 130, 143, 144, 158, 172, 186, 210].map((b) => zoneNumber(zs, b))).toEqual([0, 1, 1, 2, 3, 4, 5, 5]);
+    expect(zs.zones.map((z) => z.lower)).toEqual([116, 144, 158, 172, 186]);
+    expect([115, 116, 143, 144, 158, 172, 186, 210].map((b) => zoneNumber(zs, b))).toEqual([0, 1, 1, 2, 3, 4, 5, 5]);
     const hr = [...Array(60)].map((_, i) => ({ ts: i * 2, bpm: i < 30 ? 90 : 150 }));
     const tiz = timeInZone(hr, zs);
     expect(tiz.seconds).toHaveLength(5);

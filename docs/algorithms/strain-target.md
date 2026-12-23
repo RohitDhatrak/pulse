@@ -200,7 +200,7 @@ the band on, so nothing else changes.
 
 ## Why version 48: a starter session
 
-**The problem.** TRIMP only counts heart rate at or above 50 % of heart-rate reserve (Edwards zone 1). For someone
+**The problem.** TRIMP then only counted heart rate at or above 50 % of heart-rate reserve (40 % since version 59). For someone
 with a resting HR of 70 and a maximum of 170 that is 120 bpm, above many people's brisk walk. Their every load is 0,
 so the typical session is 0, and the target was null, stored as `reason: "calibrating"` and shown as "Calibrating"
 for as long as they wore the band. Rare trainers had the opposite problem: with a session every other week the
@@ -237,6 +237,29 @@ same days with a max HR of 400 (every TRIMP 0) get a starter target on every day
 
 **On the owner's data** (local copy): no target changed. Recovery is still calibrating, so there is no target in
 either version yet; the one 82-TRIMP day makes the owner's own typical session larger than the starter.
+
+## Why version 59: zone 1 from 40 % of reserve
+
+**The problem.** With zone 1 at 50 % of reserve, most real walks scored nothing: 52 of the owner's 61, and 7 of 16
+strength sessions. The target was reached on 3 of 68 days.
+
+**The fix.** Strain's zone 1 (weight 1) starts at 40 %. Zones 2–5, the weights and the 0–21 scale are unchanged.
+
+| | Version 58 | Version 59 |
+|---|---|---|
+| Owner: walks at Strain 0 | 52 of 61 | **39 of 61** |
+| Owner: strength sessions at Strain 0 | 7 of 16 | **3 of 16** |
+| Owner: well-worn days without any load | 38 of 75 | **11 of 75** |
+| Owner: median Day Strain | 1.4 | **4.3** |
+| Owner: days reaching the target | 3 of 68 | **10 of 68** |
+| Demo user (regular trainer): median / highest Day Strain | 7.2 / 13.4 | 9.3 / 13.4 |
+| Demo user: median target | 10.8–11.9 | 10.7–11.7 |
+| Demo user: days reaching it | 57 of 170 | 62 of 170 |
+
+- 38 of the 39 remaining walks never reached 40 % of reserve, so they are light activity on this scale; the other had
+  too little heart rate to score.
+- `starterSession`, `minSeenLoad` and `acwrChronicFloor` are unchanged: the regular trainer's targets and training-load
+  bands hardly move, and the owner's load is still light.
 
 ## Constants (`strainTargetConfig`)
 

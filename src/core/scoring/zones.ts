@@ -1,6 +1,6 @@
-// Display heart-rate zones and time-in-zone: five zones on heart-rate reserve (Karvonen), the same 50/60/70/80/90%
-// edges as Strain's Edwards zones (strain.ts). WHOOP's zones 2–5 share these edges, but its zone 1 starts at 40%
-// (its Healthspan white paper), not 50%. A zone's lower bound in bpm is
+// Display heart-rate zones and time-in-zone: five zones on heart-rate reserve (Karvonen), the same 40/60/70/80/90%
+// edges as Strain's Edwards zones (strain.ts) and as WHOOP's (its Healthspan white paper). Zone 1 started at 50% before
+// SCORING_VERSION 59. A zone's lower bound in bpm is
 // resting + share × (max − resting). Time-in-zone ports noop's HrZones.kt.
 // Only the edges are shared with Strain: the time crediting differs. Here a sample holds until the next one, capped
 // at the day's median sample interval; Strain (strain.ts `sampleDurationsMinutes`) caps each sample at 2 minutes.
@@ -29,12 +29,12 @@ export interface HrZoneSet {
 export interface TimeInZone {
   /** Seconds per zone (seconds[0] is Zone 1). */
   seconds: number[];
-  /** Below Zone 1 (under 50% of reserve). */
+  /** Below Zone 1 (under 40% of reserve). */
   belowZone1: number;
 }
 
 /** Lower edges as a share of heart-rate reserve. */
-export const zoneEdges = [0.5, 0.6, 0.7, 0.8, 0.9];
+export const zoneEdges = [0.4, 0.6, 0.7, 0.8, 0.9];
 
 /** Five zones from resting and max heart rate. A reserve under 1 bpm (bad profile data) is treated as 1. */
 export function zones(restingHR: number, maxHR: number): HrZoneSet {

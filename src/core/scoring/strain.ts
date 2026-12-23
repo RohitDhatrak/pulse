@@ -25,13 +25,16 @@ export const banisterSedentaryHRR = 0.1;
 /** Longest span one reading may be credited with, minutes. */
 export const maxSampleGapMin = 2.0;
 
-/** (%HRR threshold, weight), highest first. */
+/**
+ * (%HRR threshold, weight), highest first. Zone 1 starts at 40 % since SCORING_VERSION 59 (was 50): moderate activity
+ * starts about there, and at 50 % most walks scored 0. `zoneEdges` (zones.ts) are the same edges; a test checks it.
+ */
 export const edwardsZones: readonly [number, number][] = [
   [90.0, 5],
   [80.0, 4],
   [70.0, 3],
   [60.0, 2],
-  [50.0, 1],
+  [40.0, 1],
 ];
 
 export type StrainMethod = "edwards" | "banister";

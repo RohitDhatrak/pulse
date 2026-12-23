@@ -109,7 +109,7 @@ flowchart TB
 |---|---|---|---|---|
 | Sleep duration | `sleepHours` | h | mean | main sleep `asleep_min` / 60 |
 | Sleep regularity | `sri` | SRI, −100..100 | mean | `sleepRegularityIndex` over the 7 days ending that day |
-| Zones 1–3 | `zone13Min` | min/day | rolling 7-day windows, min/week | Pulse's `timeInZone`, zones 1–3: 50–80% of heart-rate reserve (`zones.ts`, as Strain). **Null unless the day was worn ≥ 10 h awake** |
+| Zones 1–3 | `zone13Min` | min/day | rolling 7-day windows, min/week | Pulse's `timeInZone`, zones 1–3: 40–80% of heart-rate reserve (from 50% before version 59) (`zones.ts`, as Strain). **Null unless the day was worn ≥ 10 h awake** |
 | Zones 4–5 | `zone45Min` | min/day | rolling 7-day windows, min/week | the same, 80% of heart-rate reserve and above |
 | Strength | `strengthMin` | min/day | rolling 7-day windows, min/week | `exercises` with a strength type, one per session (since version 51 the band's and an app's copy of the same session count once; `data-notes.md`). Since version 56 every day counts, worn or not: its logged minutes, else 0 (today, still in progress, is null until worn ≥ 10 h awake or logged). Days before the first log are unknown |
 | Steps | `steps` | steps/day | rolling 7-day windows, capped | `daily_metrics.steps` (Google counts them, so no wear rule) |
@@ -140,8 +140,8 @@ Each row is [x, HR]; the code stores ln HR. Approximations are marked.
 
 **Notes on the choices:**
 - **Zones 1–3 against Ekelund MVPA.**
-  - Ekelund's MVPA is accelerometer time at ≥ 3 METs. Zones 1–3 start at 50% of heart-rate reserve, so they miss
-    moderate minutes at 40–50% (a brisk walk). This is part of why the zones 1–3 reference is 100 min/week, not 150.
+  - Ekelund's MVPA is accelerometer time at ≥ 3 METs. Zones 1–3 start at 40% of heart-rate reserve, about
+    where moderate activity starts. Before version 59 they started at 50% and the reference was 100 min/week.
   - The spline is flat from about 24 min/day.
 - **Zones 4–5 against Lee 2022.** Lee's vigorous HRs are adjusted for moderate activity, so this term is the extra
   benefit of vigorous time on top of zones 1–3.
@@ -164,7 +164,7 @@ The reference profile maps to Pulse Age = chronological age.
 | Resting HR | **60 men, 64 women** | 60 | Women's resting HR runs 3–5 bpm higher at the same fitness (WHOOP also uses 60 / 64) |
 | Sleep duration | 7.5 h | 7.5 h | The middle of Cappuccio's 7–8 h band |
 | SRI | **81.0** | 86.3 (UK Biobank 75th percentile) | Windred 2024's median |
-| Zones 1–3 | **100 min/week** | 150 | WHO's 150 min of moderate activity, in heart-rate zone minutes from 50% of reserve, which undercount MVPA (WHOOP's own mapping also gave about 100) |
+| Zones 1–3 | **150 min/week** | 150 | WHO's 150 min of moderate activity, counted from 40% of reserve (version 59; 100, from 50%, in versions 19–58) |
 | Zones 4–5 | **15 min/week** | 75 | Ahmadi 2022: 15–20 min/week of vigorous activity is the smallest dose with lower mortality. The old 75 asked for *both* WHO options (150 moderate and 75 vigorous) |
 | Strength | 40 min/week | 40 | Momma 2022 nadir; WHO: 2+ days a week |
 | Lean mass (FFMI) | men 18.9, women 15.4 | the same | Schutz 2002 medians |
@@ -238,7 +238,7 @@ values:
 - VO2max around the FRIEND median, with the FRIEND spread;
 - resting HR 63 / 66 ± 8; steps median 6,800 (5,500 at 60+);
 - sleep 6.8 ± 0.6 h, SRI 78 ± 9;
-- zones 1–3 median 60 min/week (30% none), zones 4–5 median 15 (50% none);
+- zones 1–3 median 60 min/week from 50% of reserve (30% none; since version 59 the test uses 90, from 40%), zones 4–5 median 15 (50% none);
 - 65% log no strength; 40% have a smart scale.
 
 | Test | v18 | v19 |
@@ -293,6 +293,27 @@ values:
 - the 0.75 overlap shrink;
 - the 8-year doubling;
 - missing = typical.
+
+## Why version 59: moderate minutes were undercounted
+
+**The problem.** Zones 1–3 started at 50 % of heart-rate reserve. The curve is for moderate activity, which starts at
+about 40 %. The reference was lowered to 100 min/week to make up for it, which assumes 1.5 times fewer minutes. On the
+owner's data, 40 % counts about **3 times** as many. That is close to Google's Active Zone Minutes (86 a week).
+
+**The fix.** Zones 1–3 start at 40 % (`zoneEdges`, shared with Strain) and the reference is WHO's 150 min/week.
+
+| | Version 58 | Version 59 |
+|---|---|---|
+| Owner: zones 1–3 a week | 27 min | 82 min |
+| Owner: zones 1–3 term | +4.87 | +2.72 |
+| Owner: Δage | +6.34 | **+4.19** |
+| Owner: Pace | 1.11 | 1.13 |
+| Demo user (regular trainer): zones 1–3 a week | 215 min | 259 min |
+| Demo user: Δage | −3.81 | −2.76 |
+
+- **No zone time at all** costs about a year more than before, because the reference is higher.
+- **Known limit, slightly worse.** For a lightly active person Pace is mostly week-to-week noise: resampling the
+  owner's own weeks puts it outside 0.9–1.1 in 60 % of runs (version 58: 54 %). It needs its own fix.
 
 ## Why version 56: wearing the band less made strength look better
 
@@ -498,7 +519,7 @@ All examples are for a man of 35 at 1.80 m. His reference: VO2max 42.4, resting 
 
      | Input | Years |
      |---|---|
-     | Zones 1–3 (120 vs 100) | −0.74 |
+     | Zones 1–3 (120 vs 150) | +0.39 |
      | Lean mass (20.25 vs 18.9) | −0.72 |
      | VO2max (44 vs 42.4, half weight) | −0.28 |
      | Zones 4–5 (30 vs 15) | −0.24 |
@@ -507,7 +528,7 @@ All examples are for a man of 35 at 1.80 m. His reference: VO2max 42.4, resting 
      | Resting HR (62) | +0.15 |
      | Sleep (6.8 h) | +0.10 |
      | Strength (60) | 0 |
-     | **Δage** | **−1.64**, so Pulse Age is 33.4 (v18: **+3.77**) |
+     | **Δage** | **−0.51**, so Pulse Age is 34.5 (reference 100: −1.64; v18: +3.77) |
 
    - Without a height, lean mass counts as typical (0): **−0.92**.
 5. **Pace:** take example 4, but for the last 30 days resting HR 58 and zones 4–5 at 75 min/week. Δ −1.80, Pace

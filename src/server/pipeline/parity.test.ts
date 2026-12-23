@@ -23,6 +23,8 @@
 // its sleep term; strain is byte-identical.
 // Re-recorded for SCORING_VERSION 58 (Sleep Performance limited on short nights): sleep moved on 5 nights, by at most 6
 // points down, and recovery on 12 by at most 3 through its sleep term; strain is byte-identical, the bands 52 / 93 / 25.
+// Re-recorded for SCORING_VERSION 59 (heart-rate zone 1 from 40 % of reserve): only strain moved, never down; recovery
+// and sleep are byte-identical.
 import { expect, it } from "vitest";
 import { rows, sql } from "../db";
 import { seeded, USER } from "../testing";
