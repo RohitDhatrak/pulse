@@ -52,6 +52,8 @@ export type Inputs = {
   /** Per-minute series, loaded a batch of days at a time by stage 2 (only the day being scored is ever asked for). */
   stillHr: Pick<Map<string, (number | null)[]>, "get">;
   loadSeries: Pick<Map<string, (number | null)[]>, "get">;
+  /** Steps per minute. */
+  stepSeries: Pick<Map<string, (number | null)[]>, "get">;
   segments: Map<string, Segment[]>;
   /** Brief awakenings per sleep session id (version 35); a staged session without an entry had none. */
   awakenings: Map<string, number>;
@@ -550,7 +552,7 @@ function longestRun(xs: (number | null)[], hit: (v: number | null) => boolean, s
 // ── Energy Bank ──────────────────────────────────────────────────────────────
 
 /** A day's per-minute series for its Energy Bank: Stage 1's load and Stage 2's stress, from local midnight. */
-export type BankMinutes = { load: (number | null)[]; stress: (number | null)[] };
+export type BankMinutes = { load: (number | null)[]; stress: (number | null)[]; steps: (number | null)[] };
 
 /**
  * Day D's bank, from D's wake to the next main sleep (version 54): `next` is D+1 with its minutes, once its stress is
@@ -581,6 +583,7 @@ export function scoreEnergyBank(
   const past = until > end && next;
   const load = past ? [...pad(own.load), ...next.minutes.load] : own.load;
   const stressMinutes = past ? [...pad(own.stress), ...next.minutes.stress] : own.stress;
+  const steps = past ? [...pad(own.steps), ...next.minutes.steps] : own.steps;
   const napIntervals = [...d.naps, ...(past ? next.d.naps : [])]
     .filter((x) => x.start >= main.end && x.start < until)
     .map((x) => ({ start: x.start, end: x.end }));
@@ -594,6 +597,7 @@ export function scoreEnergyBank(
     sleepPerformance: sleep.performance ?? main.efficiency * 100,
     load,
     stress: stressMinutes,
+    steps,
     naps: napIntervals,
     workouts: exs.map((e) => ({ start: e.startTs, end: e.endTs, label: e.name ?? "Workout" })),
   });

@@ -46,7 +46,8 @@ export async function stage2(db: Db, data: Data, opts: PipelineOptions) {
   const { inputs, journal, storedImpact } = await readInputs(db, userId);
   const stillHr = new Map<string, (number | null)[]>();
   const loadSeries = new Map<string, (number | null)[]>();
-  Object.assign(inputs, { stillHr, loadSeries });
+  const stepSeries = new Map<string, (number | null)[]>();
+  Object.assign(inputs, { stillHr, loadSeries, stepSeries });
 
   const f = newFold();
   const out = new Map<string, Omit<Stage2Row, "journal_impact">>();
@@ -89,12 +90,13 @@ export async function stage2(db: Db, data: Data, opts: PipelineOptions) {
       const batch = days.slice(i, i + BATCH_DAYS);
       stillHr.clear();
       loadSeries.clear();
+      stepSeries.clear();
       const t = intradaySeries;
       const rows = await db
         .select({ day: t.day, kind: t.kind, data: t.data })
         .from(t)
-        .where(and(eq(t.userId, userId), inArray(t.kind, ["still_hr", "load"]), gte(t.day, batch[0]), lte(t.day, batch.at(-1)!)));
-      for (const r of rows) (r.kind === "still_hr" ? stillHr : loadSeries).set(r.day, r.data as (number | null)[]);
+        .where(and(eq(t.userId, userId), inArray(t.kind, ["still_hr", "load", "steps"]), gte(t.day, batch[0]), lte(t.day, batch.at(-1)!)));
+      for (const r of rows) (r.kind === "still_hr" ? stillHr : r.kind === "load" ? loadSeries : stepSeries).set(r.day, r.data as (number | null)[]);
     }
     const d = dayOf(data, inputs, day, opts);
     const sleep = scoreSleep(data, inputs, f, d, tz);
@@ -105,7 +107,7 @@ export async function stage2(db: Db, data: Data, opts: PipelineOptions) {
     recovery.forecast = forecastOf(f, d, recovery);
     const stress = scoreStress(f, d, inputs, recovery);
     pending.push({ day, kind: "stress", data: stress.series });
-    const minutes: BankMinutes = { load: inputs.loadSeries.get(day) ?? [], stress: stress.minutes };
+    const minutes: BankMinutes = { load: inputs.loadSeries.get(day) ?? [], stress: stress.minutes, steps: inputs.stepSeries.get(day) ?? [] };
     const healthMonitor = scoreHealthMonitor(data, f, d, inputs, recovery);
     const healthspan = scoreHealthspan(data, f, d, sleep, opts);
     const fitness = scoreFitness(f, d, opts);
@@ -240,6 +242,7 @@ async function readInputs(db: Db, userId: number) {
     // Filled a batch of days at a time by stage2.
     stillHr: new Map(),
     loadSeries: new Map(),
+    stepSeries: new Map(),
     segments: groupBy(segments as Segment[], (s) => s.sessionId),
     awakenings: new Map(awakenings.map((a) => [a.sessionId, Number(a.n)])),
     tagOn: (day, tag) => (journal.get(day) ?? []).some((e) => e.tag === tag && e.value > 0),

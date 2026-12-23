@@ -344,6 +344,7 @@ export const SCORE_DOCS: ScoreDoc[] = [
         rows: [
           { term: "Recovery’s body signals and Sleep Performance", detail: "Set the starting level when you wake. The body signals are heart rate variability, resting heart rate, breathing and temperature." },
           { term: "Heart-rate load", detail: "Each minute’s heart-rate points, as in Strain." },
+          { term: "Steps", detail: "Everyday walking too gentle for heart-rate points." },
           { term: "Stress", detail: "High-stress minutes drain; calm, still minutes recharge." },
           { term: "Naps", detail: "Recharge." },
         ],
@@ -352,8 +353,9 @@ export const SCORE_DOCS: ScoreDoc[] = [
         title: "How it is weighted",
         paragraphs: ["At wake you start at 60% of your Recovery from its body signals plus 40% of Sleep Performance: body signals 70% and sleep 80% start you at 74%. Recovery’s own sleep part is left out here, so a bad night counts once, not twice. Then, minute by minute until bedtime:"],
         rows: [
-          { term: "Awake", detail: "−0.04 a minute, about 38 over 16\u00a0hours." },
-          { term: "Heart-rate load", detail: "−0.08 a minute for each heart-rate point, 1 to 5. An hour at 70-79% of your reserve costs 14.4." },
+          { term: "Awake", detail: "−0.025 a minute, 24 over 16\u00a0hours." },
+          { term: "Heart-rate load", detail: "−0.12 a minute for each heart-rate point, 1 to 5. An hour at 70-79% of your reserve costs 21.6." },
+          { term: "Steps", detail: "−0.15 for every 100\u00a0steps in minutes without heart-rate points: 8,000 cost 12." },
           { term: "High stress", detail: "−0.08 a minute." },
           { term: "Low stress, still", detail: "+0.01 a minute." },
           { term: "Napping", detail: "+0.25 a minute, with no drain. Going back to sleep within 2\u00a0hours of waking is part of your night, not a nap." },
@@ -366,12 +368,12 @@ export const SCORE_DOCS: ScoreDoc[] = [
           { term: "34-66%", detail: "Pace yourself." },
           { term: "0-33%", detail: "Running low." },
         ],
-        paragraphs: ["The level stays between 0 and 100%. The three biggest drains are listed by name."],
+        paragraphs: ["The level stays between 0 and 100%. Below 20% every drain slows down, so it falls ever more gently instead of stopping at 0. The three biggest drains are listed by name."],
       },
       {
         title: "Limits",
         paragraphs: [
-          "Energy Bank needs today’s Recovery and last night’s main sleep; without them it shows no value, and it is Provisional while Recovery is. It runs from when you wake until you next fall asleep, past midnight too, for at most 24\u00a0hours; after midnight, Home keeps showing it while you’re still up. It is a model with tuned constants and no published validation, set so a typical day ends between 15% and 40%. It cannot see mental effort that leaves heart rate unchanged, food or caffeine. It is an estimate, not a measurement.",
+          "Energy Bank needs today’s Recovery and last night’s main sleep; without them it shows no value, and it is Provisional while Recovery is. It runs from when you wake until you next fall asleep, past midnight too, for at most 24\u00a0hours; after midnight, Home keeps showing it while you’re still up. It is a model with tuned constants and no published validation, set so a typical day ends between 15% and 40%. On a quiet day most of the drain is still the hours you were awake. It cannot see mental effort that leaves heart rate unchanged, food or caffeine. It is an estimate, not a measurement.",
         ],
       },
     ],

@@ -240,7 +240,7 @@ describe("simulated desk days (SCORING_VERSION 13 design check)", () => {
     expect(caught).toBeGreaterThanOrEqual(0.8);
   });
 
-  it("a calm desk day leaves the Energy Bank inside its 15–40 target", () => {
+  it("a calm desk day leaves the Energy Bank at 30–45: above a typical day's 15–40, as nothing was spent (version 61)", () => {
     const days = makeDays({ noise: 3.5, everyday: true, episode: 0 }, 40);
     const ends = simulate(days, "v13").map((x, i) => {
       const s0 = start + (30 + i) * 86_400;
@@ -252,12 +252,13 @@ describe("simulated desk days (SCORING_VERSION 13 design check)", () => {
         sleepPerformance: 85,
         load: minuteLoad(days[30 + i].minuteHr, 56, 185),
         stress: x.minutes,
+        steps: Array.from({ length: N }, (_, m) => days[30 + i].steps[m] ?? 0),
         naps: [],
       }).current;
     });
     for (const e of ends) {
-      expect(e).toBeGreaterThanOrEqual(15);
-      expect(e).toBeLessThanOrEqual(40);
+      expect(e).toBeGreaterThanOrEqual(30);
+      expect(e).toBeLessThanOrEqual(45);
     }
   });
 });

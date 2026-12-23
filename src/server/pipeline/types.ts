@@ -156,8 +156,11 @@ import type { StrainTarget } from "@/core/algorithms/strainTarget";
  * 60: sleep debt counts only what a night falls short beyond 30 minutes, and extra sleep is kept as up to an hour of
  *     credit that fades like debt. Someone who sleeps their need on average showed debt on 35 to 60 % of days. Tonight's
  *     sleep and the Sleep Planner's bedtimes follow.
+ * 61: the Energy Bank follows the day more than the clock: time awake drains 24 points over 16 h (was 38), everyday
+ *     steps drain a little, heart-rate load drains half as much again, and below 20 every drain shrinks, so a low bank
+ *     no longer sits at 0 all evening. On the owner's data hours awake were about 95 % of the drain.
  */
-export const SCORING_VERSION = 60;
+export const SCORING_VERSION = 61;
 
 export type PipelineOptions = {
   /** Whose data: every read and write is scoped to this user. */

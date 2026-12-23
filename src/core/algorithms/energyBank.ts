@@ -10,15 +10,19 @@ export const energyBankConfig = {
   wRecovery: 0.6,
   wSleep: 0.4,
   /** Basal drain per awake minute (*tunable*; not in the plan's spec, see the doc). */
-  k0: 0.04,
+  k0: 0.025,
+  /** Drain per step in a minute below zone 1 (*tunable*): everyday walking costs energy its heart rate doesn't show. */
+  kStep: 0.0015,
   /** Drain per minute per Edwards zone weight, 1–5 (*tunable*). */
-  k1: 0.08,
+  k1: 0.12,
   /** Drain per minute at stress ≥ stressConfig.highFrom (*tunable*). */
   k2: 0.08,
   /** Recharge per calm still minute, stress < stressConfig.mediumFrom (*tunable*). */
   k3: 0.01,
   /** Recharge per minute of a nap session, start to end, awake-in-bed minutes included (*tunable*). */
   k4: 0.25,
+  /** Below this level every drain shrinks in proportion, so a low bank keeps falling but never sits at 0 (*tunable*). */
+  lowFrom: 20,
   /** Drain minutes this close together join one episode (*tunable*). */
   episodeGapMin: 5,
   /** The longest a bank runs after wake without a next sleep (version 54). */
@@ -73,6 +77,8 @@ export interface EnergyBankInput {
   load: (number | null)[];
   /** stress().minutes. */
   stress: (number | null)[];
+  /** Steps per minute. Omitted: none. */
+  steps?: (number | null)[];
   /** Naps after wake. Their minutes recharge at k4 and nothing else applies. */
   naps: Interval[];
   /** Workouts, so HR load inside one is labelled with its name. */
@@ -80,7 +86,7 @@ export interface EnergyBankInput {
 }
 
 export interface Drain {
-  /** The workout's label, "Activity" for HR load outside workouts, or "Stress". */
+  /** The workout's label, "Activity" for HR load and steps outside workouts, or "Stress". */
   label: string;
   kind: "workout" | "activity" | "stress";
   /** Unix seconds, [start, end). */
@@ -138,17 +144,20 @@ export function energyBank(input: EnergyBankInput): EnergyBankResult {
     if (inAny(ts, input.naps)) {
       level += c.k4;
     } else {
-      level -= c.k0;
+      const ease = Math.min(1, level / c.lowFrom);
+      level -= c.k0 * ease;
       const w = load[m] ?? 0;
-      if (w > 0) {
+      // Steps count only below zone 1: above it, the heart rate already has them.
+      const moved = (w > 0 ? c.k1 * w : c.kStep * (input.steps?.[m] ?? 0)) * ease;
+      if (moved > 0) {
         const workout = inAny(ts, input.workouts);
-        drain(workout ? workout.label : "Activity", workout ? "workout" : "activity", ts, c.k1 * w);
-        level -= c.k1 * w;
+        drain(workout ? workout.label : "Activity", workout ? "workout" : "activity", ts, moved);
+        level -= moved;
       }
       const s = stress[m];
       if (s != null && s >= stressConfig.highFrom) {
-        drain("Stress", "stress", ts, c.k2);
-        level -= c.k2;
+        drain("Stress", "stress", ts, c.k2 * ease);
+        level -= c.k2 * ease;
       } else if (s != null && s < stressConfig.mediumFrom) {
         level += c.k3;
       }

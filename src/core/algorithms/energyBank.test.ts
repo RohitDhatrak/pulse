@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { recovery } from "../scoring/recovery";
+import { people, rng, scoreDay, warmUp, type Scenario } from "./__sim__/days";
 import { bankUntil, energyBank, energyBankConfig, energyStart, minuteLoad, type EnergyBankInput } from "./energyBank";
 
 const start = 1_790_000_000 - (1_790_000_000 % 86_400);
@@ -57,7 +58,7 @@ describe("energyBank", () => {
 
   it("never leaves [0, 100]", () => {
     const drained = energyBank(day({ load: fill<number | null>(5), stress: fill<number | null>(3) }));
-    expect(drained.current).toBe(0);
+    expect(drained.current).toBeLessThan(0.1); // it approaches 0 (version 61: drains shrink below 20)
     const full = energyBank(day({ recoveryWithoutSleep: 100, sleepPerformance: 100, naps: [{ start: ts(7), end: ts(23) }] }));
     expect(full.current).toBe(100);
     for (const r of [drained, full]) for (const v of r.curve) if (v != null) expect(v >= 0 && v <= 100).toBe(true);
@@ -79,6 +80,65 @@ describe("energyBank", () => {
     expect(r.topDrains.map((d) => d.label)).toEqual(["Intervals", "Stress", "Activity"]);
     expect(r.topDrains[2]).toMatchObject({ start: ts(9), end: ts(9, 20) });
     expect(r.topDrains[2].amount).toBeCloseTo(17 * energyBankConfig.k1, 10);
+  });
+});
+
+describe("version 61: what the day held, not only its hours", () => {
+  const walk = (perMin: number, from: number, to: number) => fill<number | null>(0, (m) => (m >= from * 60 && m < to * 60 ? perMin : undefined));
+
+  it("everyday steps drain 0.15 a hundred, as Activity; in zone minutes the heart rate already has them", () => {
+    const base = energyBank(day()).current;
+    const r = energyBank(day({ steps: walk(100, 9, 10) })); // 6,000 steps
+    expect(base - r.current).toBeCloseTo(9, 8);
+    expect(r.topDrains).toMatchObject([{ label: "Activity", kind: "activity", start: ts(9), end: ts(10) }]);
+    const load = fill<number | null>(0, (m) => (inHour(9)(m) ? 1 : undefined));
+    expect(energyBank(day({ load, steps: walk(100, 9, 10) })).current).toBeCloseTo(energyBank(day({ load })).current, 10);
+    // Steps while asleep (before wake) and in a nap don't count.
+    expect(energyBank(day({ steps: walk(100, 5, 7) })).current).toBeCloseTo(base, 10);
+  });
+
+  it("a day awake costs 24 points, and an hour of hard training about as much again", () => {
+    expect(74 - energyBank(day()).current).toBeCloseTo(24, 8); // version 60: 38.4
+    const load = fill<number | null>(0, (m) => (inHour(18)(m) ? 3 : undefined));
+    expect(energyBank(day()).current - energyBank(day({ load })).current).toBeCloseTo(21.6, 8); // version 60: 14.4
+  });
+
+  it("a low start keeps falling without sitting at 0 for the evening", () => {
+    const sick = day({ recoveryWithoutSleep: 20, sleepPerformance: 60, stress: fill<number | null>(1.5, (m) => (m >= 600 && m < 900 ? 2.5 : undefined)) });
+    const r = energyBank(sick);
+    const levels = r.curve.filter((v): v is number => v != null);
+    for (let i = 1; i < levels.length; i++) expect(levels[i]).toBeLessThan(levels[i - 1]);
+    expect(r.current).toBeGreaterThan(1);
+    expect(r.current).toBeLessThan(10);
+  });
+
+  it("the listed drains add up to what the level lost, even near empty", () => {
+    const load = fill<number | null>(0, (m) => (inHour(18)(m) ? 5 : undefined));
+    const r = energyBank(day({ recoveryWithoutSleep: 30, sleepPerformance: 60, load, workouts: [{ start: ts(18), end: ts(19), label: "Run" }] }));
+    expect(r.topDrains[0].amount).toBeLessThanOrEqual(r.curve[18 * 60 - 1]! - r.curve[19 * 60 - 1]!);
+  });
+});
+
+describe("generated days (stress.md): active days spend their energy on activity", () => {
+  const med = (xs: number[]) => [...xs].sort((a, b) => a - b)[xs.length >> 1];
+  const ps = people().slice(0, 6).map((P, i) => ({ P, w: warmUp(P, 100 + i, 3) }));
+  const run = (s: Scenario) =>
+    ps.flatMap(({ P, w }, i) => [0, 1, 2].map((j) => scoreDay(P, s, w.nextDay + j, w.history, rng(7000 + i * 10 + j)))).map((x) => {
+      let [awake, prev] = [0, x.eb.startLevel];
+      for (const v of x.eb.curve) if (v != null) [awake, prev] = [awake + energyBankConfig.k0 * Math.min(1, prev / energyBankConfig.lowFrom), v];
+      return { start: x.eb.startLevel, end: x.eb.current, awake: awake / (x.eb.startLevel - x.eb.current), atZero: x.eb.curve.filter((v) => v != null && v < 1).length };
+    });
+
+  it("time awake is under half of a training day's drain; every day ends below its start and none sits at 0 for hours", () => {
+    const [calm, rest, runDay, double, ill] = (["calm_desk", "rest_day", "logged_run", "double_training", "illness"] as const).map(run);
+    expect(med(runDay.map((x) => x.awake))).toBeLessThan(0.5); // version 60: 0.76
+    expect(med(double.map((x) => x.awake))).toBeLessThan(0.4); // version 60: 0.58
+    expect(med(calm.map((x) => x.end))).toBeGreaterThan(med(runDay.map((x) => x.end)) + 10);
+    expect(med(calm.map((x) => x.end))).toBeLessThanOrEqual(45); // a day without exercise; mixed days end at 15 to 40
+    for (const x of [...calm, ...rest, ...runDay, ...double, ...ill]) {
+      expect(x.end).toBeLessThan(x.start);
+      expect(x.atZero).toBeLessThan(60); // version 60: up to 491 minutes on a sick day
+    }
   });
 });
 

@@ -381,6 +381,7 @@ export function scoreDay(P: Person, s: Scenario, dayIndex: number, history: (num
     sleepPerformance: n.sp,
     load: minuteLoad(d.hrMin, restingHr, P.maxHr),
     stress: st.minutes,
+    steps: d.steps,
     naps: d.naps.map((x) => ({ start: start + x.from * 60, end: start + x.to * 60 })),
     workouts: d.workouts.map((w) => ({ start: start + w.from * 60, end: start + w.to * 60, label: w.label })),
   });

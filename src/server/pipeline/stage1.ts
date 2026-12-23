@@ -84,7 +84,7 @@ export async function stage1(db: Db, data: Data, opts: PipelineOptions): Promise
       // Stage 1 never stamps scoring_version (a new row gets 0) and leaves intraday_dirty alone: stage 2 does
       // both when it commits, so a crash between the stages still shows up in needsRecompute.
       scores.push({ userId, day: b.day, scoringVersion: 0, strain: r.s1, activities: r.activities, sessionRhrBpm: r.sessionRhr });
-      series.push({ day: b.day, kind: "hr", data: r.hrSeries }, { day: b.day, kind: "still_hr", data: r.still }, { day: b.day, kind: "load", data: r.load });
+      series.push({ day: b.day, kind: "hr", data: r.hrSeries }, { day: b.day, kind: "still_hr", data: r.still }, { day: b.day, kind: "load", data: r.load }, { day: b.day, kind: "steps", data: r.steps });
     }
     await db.transaction(async (tx) => {
       await tx
@@ -191,5 +191,6 @@ function stage1Day(
     hrSeries: means.map(r1),
     still,
     load: minuteLoad(means, restingHr, maxHr),
+    steps,
   };
 }

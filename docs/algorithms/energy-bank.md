@@ -23,7 +23,7 @@ flowchart TB
   LOOP --> NAP{Inside a nap?}
   NAP -->|yes| K4[+ k4]
   NAP -->|no| K0[− k0 basal]
-  K0 --> K1[− k1 × Edwards zone weight]
+  K0 --> K1["− k1 × Edwards zone weight, or − kStep × steps below zone 1 (v61)"]
   K1 --> ST{Stress this minute}
   ST -->|≥ 2| K2[− k2]
   ST -->|< 1| K3[+ k3]
@@ -54,13 +54,15 @@ flowchart TB
    - **Otherwise:**
      - E −= k₀, the basal drain of being awake.
      - E −= k₁ × w(m), where w(m) is the Edwards zone weight, 0–5, of the minute's mean HR (`strain.zoneWeight`, by Karvonen %HRR).
+     - Where w(m) is 0, E −= kStep × the minute's steps (*version 61*). In zone minutes the heart rate already has them.
+     - Below 20 (`lowFrom`), each of these drains is multiplied by E ÷ 20 (*version 61*), so a low bank keeps falling without sitting at 0.
      - If the minute's stress is ≥ 2, E −= k₂. If it is < 1 (calm and still), E += k₃. Medium stress and unscored minutes change nothing.
      - Since stress scoring version 13 ([stress](stress.md)), a "high" minute must be part of 2 or more in a row and is judged against your usual still level, so calm days drain less. In simulation, a calm desk day with everyday heart-rate changes ended at 30 instead of 25 (no stress drain at all: 36); on the demo data 96 of 170 days end inside 15–40.
    - Clamp E to [0, 100].
 3. **Curve.** `curve[m]` is E at the end of minute *m*, and is `null` before wake and from `until` on. `current` is the last computed level.
-4. **Drains.** Every k₁ or k₂ deduction is attributed to an episode:
+4. **Drains.** Every k₁, kStep or k₂ deduction is attributed to an episode:
    - HR load inside a workout goes to that workout's label, for example "Tempo run";
-   - other HR load goes to "Activity";
+   - other HR load, and steps, go to "Activity";
    - high stress goes to "Stress".
 
    Minutes with the same label join one episode when the gap between them is at most 5 minutes. `topDrains` is the three episodes with the most points drained, largest first. The basal drain is not an episode, since it would top the list every day.
@@ -76,6 +78,7 @@ flowchart TB
 | `until` | unix seconds | `bankUntil` (version 54): the next main sleep's start, before or after midnight, at most 24 h after wake. With no next sleep synced yet while the next day is the live one, on past midnight while you are moving: to 30 minutes after the last step, and no further than the latest heart rate + 60 s. A past day with no next sleep (the band off that night) ends at its last heart rate + 60 s, or midnight. The grid runs on into the next day's minutes when `until` is past midnight. |
 | `recoveryWithoutSleep` | 0–100 | Today's Recovery from its body signals only (`recovery.withoutSleep`). Without a Recovery, the pipeline gives the Energy Bank a reason code. |
 | `sleepPerformance` | 0–100 | Last night's sleep performance (since version 58 limited on short nights, so the bank starts lower after one). |
+| `steps` | per minute | Stage 1's `steps` series, the same minutes Stress uses (version 61). |
 | `load` | zone weight 0–5 per minute, or null | `minuteLoad(minuteMeanHr(hr, start, end), restingHR, maxHR)`, with the same resting HR and HRmax as Strain. |
 | `stress` | 0–3 per minute, or null | `stress(...).minutes`. |
 | `naps` | `{ start, end }[]` | Non-main sleep sessions after wake: the session's start and end, so every minute in bed recharges, asleep or not. Since version 53 a session within 2 h of the night is part of it, not a nap (§ Why version 53). |
@@ -88,17 +91,19 @@ All of these live in `energyBankConfig`.
 | Constant | Value | Kind |
 |---|---|---|
 | `wRecovery`, `wSleep` | 0.6, 0.4 | spec. Since version 20, wRecovery applies to Recovery without its sleep term |
-| `k0` | 0.04 per awake minute | *tunable*: 16 h awake costs 38 points |
-| `k1` | 0.08 per minute per zone weight | *tunable*: a 45 min tempo run at about zone 3 costs 11–13 |
+| `k0` | 0.025 per awake minute | *tunable*: 16 h awake costs 24 points (38 before version 61) |
+| `kStep` | 0.0015 per step below zone 1 | version 61, *tunable*: 8,000 everyday steps cost 12 |
+| `k1` | 0.12 per minute per zone weight | *tunable*: a 45 min tempo run at about zone 3 costs 16 (0.08 before version 61) |
+| `lowFrom` | 20 | version 61, *tunable*: below it every drain shrinks in proportion |
 | `k2` | 0.08 per high-stress minute | *tunable*: an hour of high stress costs 4.8 |
 | `k3` | 0.01 per calm still minute | *tunable*: 400 calm minutes give back 4 |
 | `maxHoursAwake` | 24 h | version 54: the longest a bank runs after wake |
 | `awakeAfterStepMin` | 30 min | version 54: past midnight, before a sleep syncs, the live bank runs this long after the last step |
-| `k4` | 0.25 per nap minute | *tunable*: a 30 min nap gives back 7.5, plus the 1.2 basal it skips |
+| `k4` | 0.25 per nap minute | *tunable*: a 30 min nap gives back 7.5, plus the 0.75 basal it skips |
 | `episodeGapMin` | 5 | *tunable* |
 | Stress thresholds | 1, 2 | from `stressConfig` |
 
-**Calibration.** The constants were swept on `data/demo.db` with Recovery fixed at 60, because the demo DB had no `daily_scores` yet. Sleep performance came from `restFromTotals` on each main sleep. Over 178 scored days, the end-of-day level was:
+**Calibration.** Version 61's are in § Why version 61. The first constants were swept on `data/demo.db` with Recovery fixed at 60, because the demo DB had no `daily_scores` yet. Sleep performance came from `restFromTotals` on each main sleep. Over 178 scored days, the end-of-day level was:
 
 | p10 | p25 | median | p75 | p90 | in [15, 40] |
 |---|---|---|---|---|---|
@@ -110,21 +115,56 @@ The days below 15 are the training block (two sessions or long rides), the short
 
 - **Wake before `start`** starts the curve at minute 0. **`until` before wake** gives an empty curve, and `current` is the start level.
 - **A nap overlapping a workout** counts as a nap.
-- **Clamping** applies each minute, so a drained bank recharges from 0, not from a negative value. Drain amounts are nominal, before clamping.
+- **Clamping** applies each minute, so a drained bank recharges from 0, not from a negative value. Drain amounts are what the level lost.
 
 ## Worked examples
 
-1. **The test day.** Recovery from its body signals 70 and sleep performance 80 give E₀ = **74**. Awake 07:00–23:00 at medium stress with no load, it ends at 74 − 960 × 0.04 = **35.6**. A workout at zone weight 3 for 18:00–19:00 costs another 60 × 3 × 0.08 = 14.4, ending at **21.2**, and tops the drains as its own label.
+1. **The test day.** Recovery from its body signals 70 and sleep performance 80 give E₀ = **74**. Awake 07:00–23:00 at medium stress with no load, it ends at 74 − 960 × 0.025 = **50**. A workout at zone weight 3 for 18:00–19:00 costs another 60 × 3 × 0.12 = 21.6, ending at **28.4**, and tops the drains as its own label.
 2. **Seeded Wednesday, 2026-09-30, a rest day** (version 20).
    - Recovery is 91.9, or 94.0 from its body signals alone. Sleep performance is 90.4.
-   - E₀ = 0.6 × 94.0 + 0.4 × 90.4 = **92.5**, and it ends at **51.8**.
-   - Top drains: Stress 2.6, Stress 1.8, Activity 0.6.
+   - E₀ = 0.6 × 94.0 + 0.4 × 90.4 = **92.5**, and it ends at **54.0**.
+   - Top drains: Activity 3.0, Stress 2.6, Activity 2.3.
    - Here the sleep term was *below* the other terms' average, so leaving it out raises the body-signal Recovery (see
      "Why version 20").
 3. **Seeded Saturday, 2026-09-26, with a ride.**
    - Recovery is 56.6, or 55.0 from its body signals. Sleep performance is 90.9.
-   - E₀ = **69.4**, and it ends at **36.6**.
-   - Top drains: Ride 9.1, Activity 0.9.
+   - E₀ = **69.9**, and it ends at **39.1**.
+   - Top drains: Ride 13.9, Activity 1.7.
+
+## Why version 61: the bank mostly counted hours
+
+**The problem.** On the owner's data, being awake cost 39 points a day, stress 7 and heart-rate load 1. The end of the day
+was close to "the morning's level minus a constant", whatever the day held. And a low start reached 0 by the afternoon
+and stayed there: 5 of 68 evenings, up to 8 hours on a simulated sick day.
+
+**The change.** Three constants and one rule:
+- time awake costs less (`k0` 0.04 → 0.025) and heart-rate load more (`k1` 0.08 → 0.12);
+- everyday steps, too gentle for zone 1, cost a little (`kStep`);
+- below 20 every drain shrinks in proportion to the level.
+
+**Swept** on the owner's days, the demo user and generated days (`__sim__/days.ts`), for a median day still ending at 15–40, a
+rest day ending below its start, time awake under half of a training day's drain, and no evening at 0. The first
+`kStep` tried, 0.001, left the owner's median at 41.8, so 0.0015.
+
+| | v60 | v61 |
+|---|---|---|
+| Owner: median end of day; evenings at 0 | 34; 5 of 68 | **38; 0** |
+| Demo: median end of day; evenings at 0 | 30; 5 of 170 | **31; 0** |
+| Time awake's share of the drain, demo's 10 hardest days / owner's | 63 % / 76 % | **35 % / 54 %** |
+| Generated, a calm desk day: end; time awake's share | 35; all of it | 36; 67 % |
+| Generated, a day with a run | 18; 76 % | **16; 44 %** |
+| Generated, two workouts | 8; 58 % | **7; 31 %** |
+| Generated, illness: longest time under 1 | 491 min | **0** |
+
+**Limits:**
+- **On a quiet day the hours awake are still most of the drain.** Nothing else happened, so that is right. The owner is lightly
+  active, so even their hardest days sit just above half.
+- **The morning still decides much of the evening:** the correlation of start and end went only from 0.85 to 0.84 for the
+  owner and from 0.82 to 0.73 for the demo user.
+- **A quiet desk day can end just above 40** (30–45 in `stress.test.ts`; it was inside 15–40): nothing was spent. The 15–40
+  target is for the median day.
+- One owner day ends above its start (78 → 80): it has a two-hour nap.
+- The constants are still tuned, not validated; outcome data would be needed for that.
 
 ## Version 59: load from 40 % of reserve
 

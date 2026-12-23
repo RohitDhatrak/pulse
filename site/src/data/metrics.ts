@@ -242,7 +242,7 @@ const META: Record<string, Meta> = {
   },
   "energy-bank": {
     title: "Energy Bank: an estimate of energy left in your day",
-    description: "Pulse's Energy Bank starts from Recovery and sleep, then spends and recharges minute by minute from heart-rate load, stress and naps.",
+    description: "Pulse's Energy Bank starts from Recovery and sleep, then spends and recharges minute by minute from heart-rate load, steps, stress and naps.",
     keywords: ["energy bank", "daily energy score", "energy level from heart rate"],
     scale: recoveryScale,
     shot: "laptop-home",

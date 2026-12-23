@@ -840,11 +840,11 @@ describe("the Energy Bank from wake to the next sleep on the seed (SCORING_VERSI
       const n = Math.round((mid - localMidnight(allDays[i], TZ)) / 60);
       past.push({ day: allDays[i], min: (eb.until - mid) / 60, atMidnight: curve[n - 1]!, atBed: eb.value });
     }
-    // Measured: 40 days (the weekend late nights), 2–69 minutes past midnight, ending up to 2.4 lower than at midnight
-    // (version 53 stopped there).
+    // Measured: 40 days (the weekend late nights), 2–69 minutes past midnight, ending up to 1.7 lower than at midnight
+    // (2.4 before version 61; version 53 stopped there).
     expect(past.length).toBeGreaterThanOrEqual(30);
-    for (const p of past) expect(p.atBed, p.day).toBeLessThanOrEqual(p.atMidnight);
-    expect(Math.max(...past.map((p) => p.atMidnight - p.atBed))).toBeGreaterThan(2);
+    for (const p of past) expect(p.atBed, p.day).toBeLessThanOrEqual(p.atMidnight + 0.05); // the curve is stored to 0.1
+    expect(Math.max(...past.map((p) => p.atMidnight - p.atBed))).toBeGreaterThan(1.5);
     expect(Math.max(...past.map((p) => p.min))).toBeGreaterThan(60);
   });
 
