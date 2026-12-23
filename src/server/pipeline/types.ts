@@ -142,8 +142,11 @@ import type { StrainTarget } from "@/core/algorithms/strainTarget";
  * 55: Pace of Aging's 30-day VO2max with no daily estimate (Google stopped sending them) is the 6-month daily mean
  *     calibrated by the runs, as the 6 months are: it had been the raw run mean, so one run 8 above the daily values
  *     read as Pace 0.75 with fitness unchanged (audit P3).
+ * 56: Pulse Age's strength minutes come from the logs whatever the wear: a day without a logged workout is 0, not
+ *     null when worn under 10 h awake. Skipping those days while counting every logged one inflated strength (a true
+ *     30 min/week read 50 at half wear), so wearing the band less looked better (audit P5).
  */
-export const SCORING_VERSION = 55;
+export const SCORING_VERSION = 56;
 
 export type PipelineOptions = {
   /** Whose data: every read and write is scoped to this user. */

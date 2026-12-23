@@ -726,3 +726,31 @@ describe("strength counts in proportion to how much is logged (SCORING_VERSION 2
     for (const x of timeline((i) => (i >= 390 && [1, 4].includes(i % 7) ? 30 : 0))) expect(x.strength).toBeCloseTo(0, 6);
   });
 });
+
+describe("strength from the logs, whatever the wear (SCORING_VERSION 56)", () => {
+  /** One session a week of `weekly` minutes; each day worn ≥ 10 h awake with probability `wear` (seeded). */
+  const lifter = (weekly: number, wear: number, unwornZero: 0 | null) => {
+    let x = 4242;
+    const rnd = () => ((x = (x * 1103515245 + 12345) % 2147483648), x / 2147483648);
+    return run(
+      series(180, (ago) => {
+        const worn = rnd() < wear;
+        if (ago % 7 === 3) return { strengthMin: weekly };
+        return { strengthMin: worn ? 0 : unwornZero };
+      }),
+    );
+  };
+  const strength = (r: ReturnType<typeof run>) => term(r, "strength");
+
+  it.each([20, 30])("a true %i min/week reads the same at 100, 70 and 50 % wear (v55 pipeline: up to +67 %)", (weekly) => {
+    const full = strength(lifter(weekly, 1, 0));
+    expect(Math.abs(full.value - weekly)).toBeLessThan(1); // the days from the first log: 179 or 180, not whole weeks
+    for (const wear of [0.7, 0.5]) {
+      expect(strength(lifter(weekly, wear, 0)).value).toBe(full.value);
+      expect(strength(lifter(weekly, wear, 0)).years).toBe(full.years);
+    }
+    // The v55 input (an unworn day without a log is null, a logged one always counts) inflates it.
+    expect(strength(lifter(weekly, 0.5, null)).value).toBeGreaterThan(weekly * 1.5);
+    expect(strength(lifter(weekly, 0.5, null)).years).toBeLessThan(full.years);
+  });
+});

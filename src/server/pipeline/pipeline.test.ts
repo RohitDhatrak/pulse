@@ -18,7 +18,7 @@ import {
 import { healthspanWornAwakeMin } from "./scores";
 import { energyBankConfig, energyStart } from "@/core/algorithms/energyBank";
 import { vo2maxPercentile } from "@/core/algorithms/fitnessLevel";
-import { healthspanConfig } from "@/core/algorithms/healthspan";
+import { healthspanConfig, STRENGTH_TYPES } from "@/core/algorithms/healthspan";
 import { earlyCleanConfig, stillGateConfig } from "@/core/scoring/stressBase";
 import { strainTargetConfig } from "@/core/algorithms/strainTarget";
 import { hardOrLateWorkout, loadToStrain, typicalSession } from "@/core/scoring/load";
@@ -1289,6 +1289,24 @@ describe("Pulse Age on the seed (SCORING_VERSION 19)", () => {
       const expected = window.filter((x) => !light.includes(x)).length;
       expect(h.reason === null ? h.activityDays : (h as { activityDays: number }).activityDays).toBe(expected);
     }
+  });
+
+  it("strength is logged minutes over every day from the first log, worn or not (version 56; v55 skipped band-off days)", async () => {
+    const exs = await rows<{ day: string; type: string; s: number; e: number }>(
+      db,
+      sql`select to_char(day, 'YYYY-MM-DD') as day, type, start_ts s, end_ts e from exercises where user_id = ${USER}`,
+    );
+    const min = new Map<string, number>();
+    for (const x of exs.filter((x) => STRENGTH_TYPES.test(x.type))) min.set(x.day, (min.get(x.day) ?? 0) + (Number(x.e) - Number(x.s)) / 60);
+    const firstLog = [...min.keys()].sort()[0];
+    // Yesterday: a complete day (today is still in progress and keeps the wear rule).
+    const d = allDays.at(-2)!;
+    const h = js<Hs>("healthspan", d);
+    if (h.reason !== null) throw new Error("no result");
+    const from = addDays(d, -(healthspanConfig.ageWindowDays - 1));
+    const counted = allDays.filter((x) => x >= from && x >= firstLog && x <= d);
+    const total = counted.reduce((a, x) => a + (min.get(x) ?? 0), 0);
+    expect(h.contributions.find((c) => c.key === "strength")!.value).toBeCloseTo((total / counted.length) * 7, 6);
   });
 
   it("after the gate the score is stable: no day-to-day move above 0.6 years, and Pace stays in [−1, 3]", () => {

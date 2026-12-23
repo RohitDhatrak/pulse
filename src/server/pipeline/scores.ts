@@ -683,7 +683,7 @@ function googleRanges(d: Day): Partial<Record<VitalKey, { low: number; high: num
 
 // ── Healthspan ───────────────────────────────────────────────────────────────
 
-/** Hours of awake wear a day needs before its zone and strength minutes count for Pulse Age (version 19). */
+/** Minutes of awake wear a day needs before its zone minutes count for Pulse Age (version 19; strength since 56 doesn't). */
 export const healthspanWornAwakeMin = 600;
 
 /**
@@ -710,8 +710,11 @@ export function scoreHealthspan(data: Data, f: Fold, d: Day, sleep: SleepRow, op
     // Time in Pulse's own zones (heart-rate reserve, as Strain and the zone charts count them): zones 1-3, zones 4-5.
     zone13Min: active ? (s1.zoneSeconds[0] + s1.zoneSeconds[1] + s1.zoneSeconds[2]) / 60 : null,
     zone45Min: active ? (s1.zoneSeconds[3] + s1.zoneSeconds[4]) / 60 : null,
-    // A logged strength workout counts even on a lightly worn day; otherwise 0 only on an active day.
-    strengthMin: strengthMin > 0 ? strengthMin : active ? 0 : null,
+    // Strength comes from the logs, not the band (version 56): a day without a logged workout is 0 whatever the wear.
+    // It had been 0 only on an active day while a logged one always counted, so leaving out lightly worn rest days
+    // inflated the weekly mean (30 min/week read 50 at half wear). Today, still in progress, stays unknown until it
+    // is active or has a log, so the morning isn't a zero day before tonight's session.
+    strengthMin: strengthMin > 0 ? strengthMin : active || day !== data.days.at(-1) ? 0 : null,
     steps: dm?.steps ?? null,
     vo2maxRun: dm?.vo2maxRun ?? null,
     vo2maxDaily: dm?.vo2maxDaily ?? null,

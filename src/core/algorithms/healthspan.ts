@@ -9,6 +9,7 @@
 // apply to rolling 7-day windows; no result before 14 days of activity data; strength is unknown until a workout is
 // logged; and the strength, sleep, lean-mass, SRI and resting-HR curves were corrected.
 // Since SCORING_VERSION 55: Pace's 30-day window with no daily VO2max is calibrated like the 6 months, not raw runs.
+// Since SCORING_VERSION 56: the pipeline gives strength minutes from the logs on every day, worn or not.
 import { isoEpochDay } from "../scoring/baselines";
 import { piecewiseLinear, referenceVo2max, vo2maxAtPercentileExtended, type Knots, type Sex } from "./fitnessLevel";
 
@@ -27,7 +28,7 @@ export interface HealthspanDay {
   zone13Min?: number | null;
   /** Minutes in heart-rate-reserve zones 4–5 that day; null unless worn ≥ 10 h awake. */
   zone45Min?: number | null;
-  /** Strength-workout minutes; 0 on a day worn ≥ 10 h awake without one, else null. */
+  /** Strength-workout minutes from the logs; 0 on a day without one (version 56: whatever the wear), null if unknown. */
   strengthMin?: number | null;
   steps?: number | null;
   /** `run-vo2-max`, mL/kg/min. */

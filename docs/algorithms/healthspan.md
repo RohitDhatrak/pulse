@@ -29,8 +29,10 @@ before/after numbers.
 ```mermaid
 flowchart TB
   P[Pipeline: one row a day] --> W{"Worn ≥ 10 h awake?"}
-  W -->|no| N["zone and strength minutes: null"]
-  W -->|yes| Y[zone minutes; strength minutes, 0 if none logged]
+  W -->|no| N["zone minutes: null"]
+  W -->|yes| Y[zone minutes]
+  P --> S["strength minutes from the logs, 0 if none (v56: any wear)"]
+  S --> D
   N --> D[Daily rows, 6 months to asOf]
   Y --> D
   D --> G{"≥ 14 days with zone data?"}
@@ -109,7 +111,7 @@ flowchart TB
 | Sleep regularity | `sri` | SRI, −100..100 | mean | `sleepRegularityIndex` over the 7 days ending that day |
 | Zones 1–3 | `zone13Min` | min/day | rolling 7-day windows, min/week | Pulse's `timeInZone`, zones 1–3: 50–80% of heart-rate reserve (`zones.ts`, as Strain). **Null unless the day was worn ≥ 10 h awake** |
 | Zones 4–5 | `zone45Min` | min/day | rolling 7-day windows, min/week | the same, 80% of heart-rate reserve and above |
-| Strength | `strengthMin` | min/day | rolling 7-day windows, min/week | `exercises` with a strength type, one per session (since version 51 the band's and an app's copy of the same session count once; `data-notes.md`). A logged workout always counts; 0 only on a day worn ≥ 10 h awake; else null |
+| Strength | `strengthMin` | min/day | rolling 7-day windows, min/week | `exercises` with a strength type, one per session (since version 51 the band's and an app's copy of the same session count once; `data-notes.md`). Since version 56 every day counts, worn or not: its logged minutes, else 0 (today, still in progress, is null until worn ≥ 10 h awake or logged). Days before the first log are unknown |
 | Steps | `steps` | steps/day | rolling 7-day windows, capped | `daily_metrics.steps` (Google counts them, so no wear rule) |
 | VO2max | `vo2maxRun`, `vo2maxDaily` | mL/kg/min | the calibrated blend above | `daily_metrics.vo2max_run`, `vo2max_daily` |
 | Resting HR | `restingHr` | bpm | mean | `daily_metrics.rhr_bpm` |
@@ -217,7 +219,7 @@ A missing input counts as a typical person of your age and sex:
 | Steps | 6,800 |
 | Sleep | 7.0 h |
 | SRI | 81.0 |
-| Zones and strength | the reference (they are only missing when the band was never worn ≥ 10 h awake) |
+| Zones and strength | the reference (zones are missing only when the band was never worn ≥ 10 h awake; strength when no workout is logged) |
 | Lean mass | the Schutz median (= the reference) |
 
 Version 14's reasoning (missing = typical, not scaled up or treated as the reference) still holds; see "Why missing
@@ -291,6 +293,36 @@ values:
 - the 0.75 overlap shrink;
 - the 8-year doubling;
 - missing = typical.
+
+## Why version 56: wearing the band less made strength look better
+
+**The problem (audit P5).** The pipeline counted a logged strength workout on every day, but a day without one as 0
+only when the band was worn 10 h awake; otherwise the day was null and left out. The term is the mean of the days
+kept × 7. So lightly worn rest days dropped out while every lifting day stayed, and the less you wore the band,
+the more you seemed to lift.
+
+**The fix.** Strength comes from the logs, not the band. From the first logged workout on, every day counts: its
+logged minutes, else 0, whatever the wear. The term is logged minutes ÷ days covered. Today, still in progress, stays
+unknown until it is worn ≥ 10 h awake or has a log, so the morning isn't a zero day before tonight's session. Days
+before the first log, and the n / (n + 8) weight (version 29), are unchanged.
+
+**Simulated** (40 people, 200 days, one session a week, wear independent of the lifting day; `healthspan.test.ts`
+§ strength from the logs). Each cell shows min/week shown and years:
+
+| True min/week, wear | v55 | v56 |
+|---|---|---|
+| 20, 100 % | 20.2, +0.62 | 20.2, +0.62 |
+| 20, 70 % | 27.1, +0.41 | 20.2, +0.62 |
+| 20, 50 % | 35.2, +0.30 | 20.2, +0.62 |
+| 30, 100 % | 30.3, +0.31 | 30.3, +0.31 |
+| 30, 70 % | 40.7, +0.09 | 30.3, +0.31 |
+| 30, 50 % | **52.8**, +0.03 | 30.3, +0.31 |
+
+**On the demo database:** its three band-off days now count as 0, so its strength reads 43.1 min/week instead of
+43.9.
+
+**Trade-off:** a session that isn't logged (lifting with the band off and no app entry) now reads as no strength. The
+strength row already asks you to log your workouts.
 
 ## Why version 55: daily VO2max stopping moved Pace
 
