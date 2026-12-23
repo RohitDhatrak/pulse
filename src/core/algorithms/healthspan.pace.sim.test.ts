@@ -1,4 +1,4 @@
-// Pace of Aging on simulated people (SCORING_VERSION 28; docs/algorithms/healthspan.md § Why version 28). 60 people
+// Pace of Aging on simulated people (SCORING_VERSION 28 and 55; docs/algorithms/healthspan.md § Why version 28, 55). 60 people
 // per case, 250 days: the first 220 fully worn, the last 30 worn ≥ 10 h awake only on the days named (the rest
 // night-only: activity null). Habits: zones 1–3 150 and zones 4–5 30 min a week over 4 workouts, 8,500 steps,
 // unless a case changes them for the last 30 days. Deterministic.
@@ -36,11 +36,13 @@ function dayOf(e: number, h: Habits, r: Rng, worn: boolean): HealthspanDay {
 const T0 = 20_000;
 type Worn = (i: number, r: Rng) => boolean;
 /** Paces of 60 people who change from `before` to `after` for the last 30 days, worn there on the days `worn` picks. */
-function paces(before: Habits, after: Habits, worn: Worn, seed: number): number[] {
+function paces(before: Habits, after: Habits, worn: Worn, seed: number, edit?: (d: HealthspanDay, i: number) => HealthspanDay): number[] {
   return Array.from({ length: 60 }, (_, p) => {
     const r = rng(seed + p * 17);
     const mask = Array.from({ length: 30 }, (_, i) => worn(i, r));
-    const days = Array.from({ length: 250 }, (_, i) => dayOf(T0 + i, i < 220 ? before : after, r, i < 220 || mask[i - 220]));
+    const days = Array.from({ length: 250 }, (_, i) => dayOf(T0 + i, i < 220 ? before : after, r, i < 220 || mask[i - 220])).map(
+      (d, i) => (edit ? edit(d, i) : d),
+    );
     return healthspan(days, { age: 40, sex: "male", heightCm: 178 }, iso(T0 + 249))!.paceOfAging;
   });
 }
@@ -83,5 +85,16 @@ describe("real changes still show", () => {
   it("half as active, fully worn: every Pace over 1.3; sedentary to active: every Pace under 0.5", () => {
     expect(Math.min(...paces(ACTIVE, HALF, () => true, 5000))).toBeGreaterThan(1.3);
     expect(Math.max(...paces(SEDENTARY, ACTIVE, () => true, 6000))).toBeLessThan(0.5);
+  });
+});
+
+describe("daily VO2max stops for the last 30 days, fitness unchanged (version 55; v54: P50 0.74 / 1.26)", () => {
+  it.each([53, 37])("one run of %i on day 150 (daily 45): every Pace within 0.9–1.1", (reading) => {
+    const gap = (d: HealthspanDay, i: number): HealthspanDay => ({
+      ...d,
+      vo2maxDaily: i >= 220 ? null : d.vo2maxDaily,
+      vo2maxRun: i === 150 ? reading : null,
+    });
+    expect(outside(paces(ACTIVE, ACTIVE, () => true, 7000, gap))).toBe(0);
   });
 });

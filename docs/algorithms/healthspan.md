@@ -188,6 +188,9 @@ at full weight; otherwise the daily estimate at half weight.
 
 - **The 30-day window** (Pace) uses the same 6-month offset and weight. That window holds fewer runs, so its own count
   would weaken the term and push Pace above 1.0 for steady fitness (1.19 in a test).
+- **A 30-day window with no daily estimate** (version 55; Google stopped sending them) takes the 6-month daily mean in
+  their place and calibrates it the same way: daily₆ + n / (n + 3) · (its own run mean, else the 6-month one − daily₆).
+  With no run in the 30 days that is the 6-month value, so Pace stays 1.0.
 - **k = 3, not 2:** with 2, one low reading moved Pulse Age 0.6 years.
 
 ## Gates and edge rules
@@ -199,7 +202,8 @@ at full weight; otherwise the daily estimate at half weight.
 - **Provisional** with fewer than 20 days with any input; **Pace provisional** until the data spans 6 months.
 - **No result** below 5 of 9 measured inputs, or for an invalid date.
 - **Missing inputs** count as the typical profile, marked `estimated`.
-- **The 30-day window** keeps an input's 6-month term when it has no data in the last 30 days.
+- **The 30-day window** keeps an input's 6-month term when it has no data in the last 30 days. VO2max with runs but no
+  daily estimate is calibrated against the 6-month daily mean (§ Why version 55).
 - Days after `asOf`, and days 180 or more days before it, are ignored.
 
 ## Typical profile
@@ -287,6 +291,36 @@ values:
 - the 0.75 overlap shrink;
 - the 8-year doubling;
 - missing = typical.
+
+## Why version 55: daily VO2max stopping moved Pace
+
+**The problem (audit P3).** When a window had no daily VO2max, it fell back to the run readings:
+`value = runs ?? runMean`. That is right for someone with no daily estimates at all, since both windows are then raw
+runs. But the 6-month window can hold daily estimates while the last 30 days hold none, for example after Google
+stopped sending them because of reduced wear. Then Pace compared:
+- the 6 months, calibrated: daily₆ + n / (n + 3) · (run mean − daily₆);
+- the 30 days, the **raw** run mean.
+
+Runs usually sit away from the daily estimate, so that gap read as a change in fitness. One run 8 above the daily
+values, half a year earlier, gave **Pace 0.75**, and one 8 below gave **1.26**, with fitness unchanged.
+
+**The fix.** A window with no daily estimate, while the 6 months have some, takes the 6-month daily mean in their place
+and calibrates it as the 6 months do: daily₆ + n / (n + 3) · (r − daily₆). Here r is the window's own run mean, else
+the 6-month one, and n is the 6-month count. The weight is unchanged.
+- With no run in the 30 days, the term equals the 6-month one, so Pace is 1.0, as for any input with no recent data.
+- A run in the 30 days still moves Pace, by the same share as in the 6 months: one of 52 against daily 40 (two runs
+  in the 6 months) reads 0.92 (the raw mean would have read 0.58).
+- With no daily estimates anywhere, both windows keep the raw run mean, as before.
+
+**Simulated** (`healthspan.pace.sim.test.ts`: 60 people with daily estimates 45 ± 1, steady habits, one run on day
+150, daily estimates gone for the last 30 days). The table shows min / median / max:
+
+| One run of | v54 | v55 |
+|---|---|---|
+| 53 | 0.62 / 0.75 / 0.83 | 0.88 / 1.00 / 1.09 |
+| 37 | 1.14 / 1.26 / 1.35 | 0.88 / 1.00 / 1.09 |
+
+The demo database never goes 30 days without a daily estimate, so none of its scores moved.
 
 ## Why version 29: one logged strength workout added 1.5 years
 

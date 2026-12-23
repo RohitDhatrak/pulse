@@ -229,6 +229,25 @@ describe("VO2max: run readings blended with daily estimates by count (SCORING_VE
     expect(drop.paceOfAging).toBeGreaterThan(1);
   });
 
+  describe("daily estimates stop for the last 30 days (version 55; v54 scored the raw run mean there)", () => {
+    const gap = (runs: Record<number, number>) =>
+      run(series(180, (ago) => ({ vo2maxDaily: ago < 30 ? null : daily, vo2maxRun: runs[ago] ?? null })));
+
+    it.each([48, 32])("an older run of %i: fitness unchanged, Pace stays 1.0 (v54: 0.74-ish / above 1)", (reading) => {
+      expect(gap({ 150: reading }).paceOfAging).toBeCloseTo(1, 10);
+    });
+
+    it("a run inside the gap still moves Pace, calibrated like the 6 months", () => {
+      const r = gap({ 150: 44, 10: 52 });
+      const share = 2 / (2 + healthspanConfig.vo2maxRunPrior);
+      const long = daily + share * ((44 + 52) / 2 - daily); // the 6 months: daily6 + share · (run mean − daily6)
+      const short = daily + share * (52 - daily); // the 30 days: daily6 stands in, calibrated by the recent run
+      expect(term(r, "vo2max").value).toBeCloseTo(long, 10);
+      expect(r.paceOfAging).toBeCloseTo(1 + ((yearsAt("vo2max", short) - yearsAt("vo2max", long)) * runWeight(2)) / healthspanConfig.paceScaleYears, 10);
+      expect(r.paceOfAging).toBeLessThan(1);
+    });
+  });
+
   it("runs without daily estimates: the run mean, at the count's weight", () => {
     const r = run(series(180, (ago) => ({ vo2maxDaily: null, vo2maxRun: ago % 30 === 0 ? 46 : null })));
     expect(r.vo2maxSource).toBe("run");

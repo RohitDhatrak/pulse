@@ -1289,6 +1289,31 @@ const GOLDEN: Record<number, Record<string, string>> = {
     "intraday_series.stress": "e912545ff24786c6",
     "reports": "be4c6426fabb33a4",
   },
+  // 55: Pace's 30-day VO2max is calibrated when the window has no daily estimate. The seed never goes 30 days
+  // without one, so only the version stamps moved (strain's key includes the version).
+  55: {
+    "daily_scores.scoring_version": "a69df31afc90f479",
+    "daily_scores.strain": "a29b8c7ffb8266c3",
+    "daily_scores.activities": "1d2f8021722c6b84",
+    "daily_scores.session_rhr_bpm": "2f808b51bd7a0bc8",
+    "daily_scores.recovery": "e91551ac0de28d80",
+    "daily_scores.sleep": "b2e9985d583eb5e8",
+    "daily_scores.training_load": "23e5cc3c7495f08e",
+    "daily_scores.strain_target": "7ca068b25eb3b8bc",
+    "daily_scores.sleep_planner": "01f28ad33b68860f",
+    "daily_scores.energy_bank": "6f9afcaca29f4f40",
+    "daily_scores.stress": "dd4e2bb2c2474b08",
+    "daily_scores.health_monitor": "41cafe1769a092a4",
+    "daily_scores.healthspan": "7d5bfef33f56df8c",
+    "daily_scores.fitness": "25d0e3cd10e4e971",
+    "daily_scores.journal_impact": "8d6e3d0889e6aa15",
+    "intraday_series.energy_bank": "5459587e4b001b28",
+    "intraday_series.hr": "5ca83bb68dad9033",
+    "intraday_series.load": "859d8876596ad379",
+    "intraday_series.still_hr": "137b4b39d61ba03e",
+    "intraday_series.stress": "e912545ff24786c6",
+    "reports": "be4c6426fabb33a4",
+  },
 };
 
 // Numbers are rounded to 10 significant digits first, so a last-ulp difference in Math between Node

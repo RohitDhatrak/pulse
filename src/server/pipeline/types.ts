@@ -139,8 +139,11 @@ import type { StrainTarget } from "@/core/algorithms/strainTarget";
  *     (+30), and Sleep had scored half the night.
  * 54: The Energy Bank runs from wake to the next main sleep, across midnight (at most 24 h): an after-midnight
  *     bedtime and a night shift were in no bank, and the day's value was taken at midnight.
+ * 55: Pace of Aging's 30-day VO2max with no daily estimate (Google stopped sending them) is the 6-month daily mean
+ *     calibrated by the runs, as the 6 months are: it had been the raw run mean, so one run 8 above the daily values
+ *     read as Pace 0.75 with fitness unchanged (audit P3).
  */
-export const SCORING_VERSION = 54;
+export const SCORING_VERSION = 55;
 
 export type PipelineOptions = {
   /** Whose data: every read and write is scoped to this user. */

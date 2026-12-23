@@ -8,6 +8,7 @@
 // (it was a fit person, so almost nobody scored younger); run and daily VO2max are blended by count; activity curves
 // apply to rolling 7-day windows; no result before 14 days of activity data; strength is unknown until a workout is
 // logged; and the strength, sleep, lean-mass, SRI and resting-HR curves were corrected.
+// Since SCORING_VERSION 55: Pace's 30-day window with no daily VO2max is calibrated like the 6 months, not raw runs.
 import { isoEpochDay } from "../scoring/baselines";
 import { piecewiseLinear, referenceVo2max, vo2maxAtPercentileExtended, type Knots, type Sex } from "./fitnessLevel";
 
@@ -294,10 +295,20 @@ function windowTerms(days: (HealthspanDay & { e: number })[], from: number, to: 
   // daily mean is shrunk by count (n / (n + k)) and added to this window's daily mean, at weight 0.5 + 0.5·n / (n + k).
   // For the 6-month window that is (n·run + k·daily) / (n + k). Using the 6-month count in the 30-day window too keeps
   // Pace at 1.0 for steady fitness (that window holds fewer runs, which would otherwise weaken the term).
+  // Version 55: a window with no daily estimate while the 6 months have some (only the 30 days, when Google stops
+  // sending them) takes the 6-month daily mean in their place, calibrated by its own runs (else the 6-month run mean)
+  // the same way. It had scored the raw run mean against the 6 months' blend: one run 8 above the daily values read
+  // as Pace 0.74 with fitness unchanged.
   const daily = mean(days.map((d) => d.vo2maxDaily));
   const runs = mean(days.map((d) => d.vo2maxRun));
   const v = ctx.vo2;
-  const value = daily != null ? daily + v.offset : runs ?? (v.runMean ?? undefined);
+  const runRef = runs ?? v.runMean;
+  const value =
+    daily != null
+      ? daily + v.offset
+      : v.daily6 != null
+        ? v.daily6 + (runRef != null ? v.share * (runRef - v.daily6) : 0)
+        : (runRef ?? undefined);
   if (value != null) t.vo2max = { value, lnHazard: at("vo2max", value) * v.weight };
 
   plain("restingHr", mean(days.map((d) => d.restingHr)));
@@ -386,8 +397,11 @@ type Ctx = {
   curve: (key: HealthspanInput) => Knots;
   heightCm: number | null | undefined;
   stepsCap: number;
-  /** VO2max calibration from the 6 months: the run mean's shrunk gap from the daily mean, and the term's weight. */
-  vo2: { offset: number; weight: number; runMean: number | null };
+  /**
+   * VO2max calibration from the 6 months: the run mean's shrunk gap from the daily mean, and the term's weight; the
+   * daily mean and the runs' share n / (n + k) stand in for a window with no daily estimate (version 55).
+   */
+  vo2: { offset: number; weight: number; runMean: number | null; daily6: number | null; share: number };
   /** Epoch day of the first logged strength workout up to today, or null: none, so strength is unknown. */
   strengthFrom: number | null;
   /** Strength workouts logged in the 6 months: the term's weight is n / (n + strengthLogPrior) (version 29). */
@@ -464,6 +478,8 @@ export function healthspan(days: HealthspanDay[], profile: HealthspanProfile, as
       offset: runMean != null && daily6 != null ? share * (runMean - daily6) : 0,
       weight: cfg.dailyVo2maxWeight + (1 - cfg.dailyVo2maxWeight) * share,
       runMean,
+      daily6: daily6 ?? null,
+      share,
     },
     ref: referenceProfile(profile.age, profile.sex),
     typical: typicalProfile(profile.age, profile.sex),
