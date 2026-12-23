@@ -153,8 +153,11 @@ import type { StrainTarget } from "@/core/algorithms/strainTarget";
  * 59: heart-rate zone 1 starts at 40 % of reserve (was 50) in Strain, the zone charts, Pulse Age and the Energy Bank,
  *     and Pulse Age's zones 1–3 reference is 150 min/week (was 100, to make up for the missed minutes). On the owner's
  *     data 52 of 61 walks scored Strain 0, and moderate minutes were undercounted about 3.5 times.
+ * 60: sleep debt counts only what a night falls short beyond 30 minutes, and extra sleep is kept as up to an hour of
+ *     credit that fades like debt. Someone who sleeps their need on average showed debt on 35 to 60 % of days. Tonight's
+ *     sleep and the Sleep Planner's bedtimes follow.
  */
-export const SCORING_VERSION = 59;
+export const SCORING_VERSION = 60;
 
 export type PipelineOptions = {
   /** Whose data: every read and write is scoped to this user. */

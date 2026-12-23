@@ -16,7 +16,7 @@ flowchart LR
   D --> NEED[Sleep need]
   F --> NEED
   NEED --> S["Sleep score: duration = asleep ÷ need (50 %), at most 5 above it (v58)"]
-  NEED --> L["Debt: debt = max(0, 0.6 × debt + shortfall)"]
+  NEED --> L["Debt: 0.6 × balance + shortfall beyond 30 min; up to 1 h of credit"]
   NEED --> P["Sleep Planner: need + max(0, strain + 20 % of debt − naps) → bedtimes"]
 ```
 
@@ -36,9 +36,12 @@ flowchart LR
    - The Sleep Planner sets it each evening (`scorePlanner`), and the next morning's Sleep Performance and debt use
      that same value (`scoreSleep`), so the plan and the score agree.
 
-**Debt** (`ledger`, *since version 40*): over the last 14 nights with sleep, each night
-`debt = max(0, 0.6 × debt + need − slept)`, where a night 30 minutes or less short adds nothing (`DEBT_TOLERANCE_MIN`)
-and anything under 10 minutes clears. Before version 40 it was `0.55 × max(0, need + debt − slept)`.
+**Debt** (`ledger`, *since version 60*): a balance over the last 14 nights with sleep, positive for debt and negative
+for credit. Each night `balance = max(−60, 0.6 × balance + added)`, where `added` is the shortfall beyond the first 30
+minutes (`DEBT_TOLERANCE_MIN`), or minus the extra sleep. A balance within 10 minutes of zero clears. The app shows
+`max(0, balance)`; credit (at most `DEBT_CREDIT_MAX_MIN`) is never shown and never lowers tonight's need. Versions 40–59:
+`max(0, 0.6 × debt + need − slept)`, ignoring only nights within 30 minutes. Before version 40: `0.55 × max(0, need +
+debt − slept)`.
 
 Before version 15, it was the **upper quartile** (0.75), floored at **8 h**, and 8 h before 7 nights.
 
@@ -377,6 +380,33 @@ with or without sleep stages. For a night that is good in every other way, at a 
 - Nights at 95 % of the need or more never meet the limit.
 - The Sleep page's insight now names a shortfall over 15 % of the need before it mentions bedtime.
 
+## Why version 60: normal sleepers were in debt half the time
+
+The need is the median of your nights, so about half of them fall below it. Up to version 59 a night 31 minutes short
+added all 31, and the longer nights around it could only bring the debt to zero. Someone who slept their need on average
+was shown debt on 35 to 60 % of days, and the Sleep Planner moved bedtime earlier for it.
+
+Now the first 30 minutes never count, and extra sleep is kept as credit: up to an hour, fading by 0.6 a night like debt.
+
+Simulated as in version 40's table (`sleep.need.sim.test.ts`), days 40 on:
+
+| | v59 | v60 |
+|---|---|---|
+| Ordinary 7.5 or 8 h sleepers (± 0.5 h): days with debt, mean debt | 35 %, 15 min | **11 %, 3 min** |
+| 7 h sleepers at the floor (± 0.5 h) | 44 %, 21 min | 18 %, 5 min |
+| 8 h → 7 h, week 3: days with debt, mean debt | 100 %, 118 min | 99 %, 58 min |
+| 8 h → 7 h, week 8 (the need has come down to 7.56 h) | 96 %, 70 min | 75 %, 26 min |
+| 7.5 h → 6.5 h, week 8 | 98 %, 80 min | 84 %, 32 min |
+| 6 h sleepers | 100 %, 146 min | 98 %, 81 min |
+| One night of no sleep clears in | 7 nights | 6 nights |
+
+- **The cost:** real, lasting short sleep still shows on nearly every day, but about half as large, and it fades sooner as
+  the need comes down. The size of the debt is now closer to "beyond normal variation" than to hours lost.
+- **On the seed:** days with debt 40 → 21 of 180. **On the owner's 75 nights:** 45 → 30, and the median from 34 minutes to
+  0. Their nights vary more than the simulated ones, so short nights still show.
+- **Tonight's sleep** follows, since it repays 20 % of the debt: on the owner's data at most 15 minutes less, 4 on average.
+  Sleep Performance, Recovery and every other score are unchanged.
+
 ## Constants
 
 | Constant | Value | Kind |
@@ -390,8 +420,9 @@ with or without sleep stages. For a night that is good in every other way, at a 
 | Window | 28 nights | unchanged |
 | `shortSleepMargin` | 5 points | version 58: the most the score may exceed the share of the need slept; *tunable* |
 | `needFallPerNightMin` | 0.5 min | version 40; *tunable* (0.25 kept normal sleepers' need too high; 1 absorbed a 1 h cut within 8 weeks) |
-| `DEBT_CARRY` | 0.6, with the whole shortfall added | version 40; was 0.55 × (need + debt − slept); *tunable* |
-| `DEBT_TOLERANCE_MIN` | 30 min | version 40; *tunable* |
+| `DEBT_CARRY` | 0.6 | version 40; was 0.55 × (need + debt − slept); *tunable* |
+| `DEBT_TOLERANCE_MIN` | 30 min, never counted | version 40; since 60 also on longer shortfalls; *tunable* |
+| `DEBT_CREDIT_MAX_MIN` | 60 min | version 60; *tunable* |
 | `ON_TARGET_BAND_MIN` / ledger window | 10 min / 14 nights | unchanged |
 
 ## Worked examples (each is a test)
@@ -409,11 +440,11 @@ with or without sleep stages. For a night that is good in every other way, at a 
   - the median on even and odd counts, ignoring nights of 0 or less;
   - the 7.5 h default and the 9.5 h cap;
   - *v40:* `heldNeedHours` (rises at once, falls half a minute a night); an 8 → 7 h sleeper's need over 140 nights; the
-    new ledger by hand (60 % carry, the 30-minute tolerance, a 14-night 1 h shortfall reading 149.9 min);
+    new ledger by hand (60 % carry, the 30-minute tolerance, up to an hour of credit, a 14-night 1 h shortfall reading 74.9 min);
   - a 45-night simulation:
-    - a steady 7 h sleeper has no debt (version 14's 8 h need: 149.9 min under the v40 ledger, 73.3 under v39's);
-    - healthy varied sleepers have ≤ 15 min (version 14: > 15 for an 8 h sleeper);
-    - 6.5 h sleepers have ≥ 25 min;
+    - a steady 7 h sleeper has no debt (version 14's 8 h need: 74.9 min under the v60 ledger);
+    - healthy varied sleepers have ≤ 5 min;
+    - 6.5 h sleepers have ≥ 15 min;
     - 5 short nights give ≥ 90 min;
     - 5 sick nights move one steady sleeper's need ≤ 0.3 h, less than the upper quartile.
 - **`sleepPlanner.test.ts`:** a 7 h sleeper's plan, 7.95 h in bed (version 14: > 9.3 h).

@@ -984,11 +984,12 @@ describe("one night from its pieces on the seed (SCORING_VERSION 53)", () => {
     expect(orig.sl.performance! - s53.performance!).toBeLessThan(8);
     expect(orig.sl.performance! - s52.performance!).toBeGreaterThan(20);
     expect(s53.main!.awakeMin).toBeGreaterThan(orig.sl.main!.awakeMin);
-    // The piece is no nap: not listed, and the planner's nap offset is the unsplit night's (version 52: 33 minutes).
+    // The piece is no nap: not listed, and the planner's nap offset is the unsplit night's (version 52: 33 minutes;
+    // 19.9 since version 60, as a nap offsets at most strain + debt and there is less debt).
     expect((s53.naps as { id: string }[]).map((n) => n.id)).not.toContain("split-b");
     expect((s52.naps as { id: string }[]).map((n) => n.id)).toContain("split-b");
     expect(await napMin(now.copy)).toBe(js<{ parts: { napMin: number } }>("sleep_planner", dayAt(I)).parts.napMin);
-    expect(await napMin(v52.copy)).toBeGreaterThan(20);
+    expect(await napMin(v52.copy)).toBeGreaterThan((await napMin(now.copy))! + 10);
     // The Sleep page's hypnogram spans the whole night, both pieces' stages with the hour between them awake.
     const stages = (await getSleep(dayAt(I), ctxFor(now.copy))).stages as { value: { bed: number; wake: number; segments: { stage: string; start: number; end: number }[] } };
     expect([stages.value.bed, stages.value.wake]).toEqual([orig.sl.main!.start * 1000, orig.sl.main!.end * 1000]);

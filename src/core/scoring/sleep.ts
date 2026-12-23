@@ -252,8 +252,16 @@ export const ON_TARGET_BAND_MIN = 10.0;
  * about 70 min in week 8; 0.7–0.8 put normal sleepers at 40–65 % (*tunable*; docs/algorithms/sleep-need.md).
  */
 export const DEBT_CARRY = 0.6;
-/** A night within this many minutes of your need adds no debt (ordinary night-to-night variation); beyond, all of it. */
+/**
+ * The first minutes short of a night's need never count (ordinary night-to-night variation); only what is beyond them
+ * does (version 60; versions 40 to 59 counted all of it once past them, so 31 minutes short added 31, not 1).
+ */
 export const DEBT_TOLERANCE_MIN = 30.0;
+/**
+ * Extra sleep is kept as credit against later short nights, up to this much, fading like debt (version 60). Without it
+ * every below-need night of a normal sleeper added debt that the above-need nights around it could not offset.
+ */
+export const DEBT_CREDIT_MAX_MIN = 60.0;
 
 export interface SleepDebtNight {
   day: string;
@@ -340,18 +348,20 @@ export function round1(v: number): number {
   return (scaled < 0.0 ? Math.ceil(scaled - 0.5) : Math.floor(scaled + 0.5)) / 10.0;
 }
 
-/** One night of the ledger (version 40): debt = max(0, 0.6 × debt + shortfall), a shortfall within the tolerance 0. */
-export const nextDebt = (needMin: number, currentDebt: number, sleptMin: number): number => {
+/**
+ * One night of the ledger (version 60). The balance is debt when positive and credit when negative: 0.6 × the balance,
+ * plus the shortfall beyond the tolerance or minus the surplus, with at most an hour of credit. Under 10 minutes clears.
+ */
+export const nextDebt = (needMin: number, balance: number, sleptMin: number): number => {
   const shortfall = needMin - sleptMin;
-  const added = shortfall > 0.0 && shortfall <= DEBT_TOLERANCE_MIN ? 0.0 : shortfall;
-  const calculated = Math.max(DEBT_CARRY * currentDebt + added, 0.0);
-  return calculated < ON_TARGET_BAND_MIN ? 0.0 : calculated;
+  const added = shortfall > 0.0 ? Math.max(shortfall - DEBT_TOLERANCE_MIN, 0.0) : shortfall;
+  const calculated = Math.max(DEBT_CARRY * balance + added, -DEBT_CREDIT_MAX_MIN);
+  return Math.abs(calculated) < ON_TARGET_BAND_MIN ? 0.0 : calculated;
 };
 
 /**
  * Ledger over the most recent `window` nights with usable sleep, from chronological `[day, totalSleepMin]`
- * rows. Each night: debt = max(0, 0.6 × debt + need − slept), a shortfall within 30 min adding nothing (version 40;
- * was 0.55 × max(0, need + debt − slept)). null is a night without data and is skipped; since
+ * rows (`nextDebt`). Credit is never reported: the debt is 0 while there is some. null is a night without data and is skipped; since
  * SCORING_VERSION 25 a 0 is a measured night without sleep and counts (noop skipped 0 too; Pulse never passes 0
  * for missing data).
  */
@@ -370,7 +380,7 @@ export function ledger(
     debt = nextDebt(needMin, debt, sleptMin);
     nights.push({ day, sleptMin, deltaMin: sleptMin - needMin });
   }
-  const balanceMin = -round1(debt);
+  const balanceMin = debt > 0.0 ? -round1(debt) : 0.0;
   return { balanceMin, nights, needMin, nightCount: nights.length, isDebt: balanceMin < 0.0, magnitudeMin: Math.abs(balanceMin) };
 }
 

@@ -28,6 +28,7 @@ import {
   wEfficiency,
   wRestorative,
   DEBT_CARRY,
+  DEBT_CREDIT_MAX_MIN,
   DEBT_TOLERANCE_MIN,
   heldNeedHours,
   needFallPerNightMin,
@@ -223,19 +224,17 @@ describe("sleepers over 45 nights (SCORING_VERSION 15 design check)", () => {
       expect(n.debt).toBe(0);
       expect(n.durationScore).toBe(100);
     }
-    // Version 14's 8 h need on this 7 h sleeper: 60 min short every night, 150 min under the version 40 ledger (73.3 under
-    // version 39's, which wrote 45 % of each night off).
-    expect(late(simulate(7, 0, () => null, v14Need))).toBeCloseTo(149.9, 0);
+    // Version 14's 8 h need on this 7 h sleeper: 60 min short every night, 75 min under the version 60 ledger (149.9 under
+    // version 40's, which counted the first half hour too).
+    expect(late(simulate(7, 0, () => null, v14Need))).toBeCloseTo(74.9, 0);
   });
 
-  it("healthy 7, 7.5 and 8 h sleepers who vary ±0.5 h carry at most 15 min of debt", () => {
-    for (const h of [7, 7.5, 8]) expect(late(simulate(h, 0.5)), `${h} h`).toBeLessThanOrEqual(15);
-    // Version 14 (and the fix list's floor 7 with the upper quartile) left a varied 8 h sleeper in debt.
-    expect(late(simulate(8, 0.5, () => null, v14Need))).toBeGreaterThan(15);
+  it("healthy 7, 7.5 and 8 h sleepers who vary ±0.5 h carry at most 5 min of debt", () => {
+    for (const h of [7, 7.5, 8]) expect(late(simulate(h, 0.5)), `${h} h`).toBeLessThanOrEqual(5);
   });
 
   it("a 6.5 h sleeper, below the recommended 7–9 h, still shows debt", () => {
-    expect(late(simulate(6.5, 0.5))).toBeGreaterThanOrEqual(25);
+    expect(late(simulate(6.5, 0.5))).toBeGreaterThanOrEqual(15); // measured 18.6
   });
 
   it("five nights 1.5 h short still build real debt", () => {
@@ -293,37 +292,37 @@ describe("SleepDebtTest", () => {
     expect(l.balanceMin).toBeCloseTo(0, EPS);
   });
 
-  it("debt carries at 60 % plus each night's whole shortfall, and a surplus repays but does not bank (version 40)", () => {
-    // 120 short → 120; 60 over → 0.6 × 120 − 60 = 12; 60 short → 0.6 × 12 + 60 = 67.2 (version 39: 33).
+  it("debt carries at 60 % plus each night's shortfall beyond 30 minutes, and a surplus repays it (version 60)", () => {
+    // 120 short → 90; 60 over → 0.6 × 90 − 60 = −6, under 10 so 0; 60 short → 30 (versions 40–59: 67.2).
     const l = ledger([["2026-06-01", 360], ["2026-06-02", 540], ["2026-06-03", 420]], 8);
-    expect(l.balanceMin).toBeCloseTo(-67.2, EPS);
+    expect(l.balanceMin).toBeCloseTo(-30, EPS);
     expect(l.isDebt).toBe(true);
-    expect(l.magnitudeMin).toBeCloseTo(67.2, EPS);
+    expect(l.magnitudeMin).toBeCloseTo(30, EPS);
     expect(l.nights.map((n) => n.deltaMin)).toEqual([-120, 60, -60]);
   });
 
   it("skips no-data (null) nights", () => {
     const l = ledger([["2026-06-01", 480], ["2026-06-02", null], ["2026-06-04", 420]], 8);
     expect(l.nightCount).toBe(2);
-    expect(l.balanceMin).toBeCloseTo(-60, EPS);
+    expect(l.balanceMin).toBeCloseTo(-30, EPS);
     expect(l.nights.map((n) => n.day)).toEqual(["2026-06-01", "2026-06-04"]);
   });
 
   it("counts a 0 as a night without sleep (SCORING_VERSION 25; noop skipped it like null)", () => {
-    // 480 → 0; 0 → 480; 420 → 0.6 × 480 + 60 = 348 (version 39: 264, then 178.2).
+    // 480 → 0; 0 → 450; 420 → 0.6 × 450 + 30 = 300 (versions 40–59: 480, 348).
     const l = ledger([["2026-06-01", 480], ["2026-06-02", null], ["2026-06-03", 0], ["2026-06-04", 420]], 8);
     expect(l.nightCount).toBe(3);
     expect(l.nights.map((n) => n.day)).toEqual(["2026-06-01", "2026-06-03", "2026-06-04"]);
-    expect(l.balanceMin).toBeCloseTo(-348, EPS);
-    expect(debtSeries([["2026-06-01", 480], ["2026-06-03", 0]], 8).at(-1)).toEqual(["2026-06-03", 480]);
+    expect(l.balanceMin).toBeCloseTo(-300, EPS);
+    expect(debtSeries([["2026-06-01", 480], ["2026-06-03", 0]], 8).at(-1)).toEqual(["2026-06-03", 450]);
   });
 
   it("the window cap keeps the most recent 14", () => {
     const series = Array.from({ length: 16 }, (_, i) => [`2026-06-${String(i + 1).padStart(2, "0")}`, 420] as [string, number]);
     const l = ledger(series, 8, 14);
     expect(l.nightCount).toBe(14);
-    // 60 short every night: 60 × (1 − 0.6¹⁴) / 0.4 = 149.9, about 2.5 nights' shortfall (version 39: 73.3, 1.2 nights').
-    expect(l.balanceMin).toBeCloseTo(-149.9, EPS);
+    // 60 short every night: 30 × (1 − 0.6¹⁴) / 0.4 = 74.9 (versions 40–59: 149.9; version 39: 73.3).
+    expect(l.balanceMin).toBeCloseTo(-74.9, EPS);
     expect(l.nights[0].day).toBe("2026-06-03");
     expect(l.nights.at(-1)!.day).toBe("2026-06-16");
   });
@@ -335,30 +334,31 @@ describe("SleepDebtTest", () => {
     const l = ledger([["2026-06-01", 420]]);
     expect(l.needMin).toBe(defaultSleepNeedHours * 60);
     expect(l.balanceMin).toBeCloseTo(0, EPS); // 450 − 420 = 30 short: within the 30-minute tolerance (version 40)
-    expect(ledger([["2026-06-01", 420]], 8).balanceMin).toBeCloseTo(-60, EPS); // 60 short counts in full (noop: 0.55 × 60)
+    expect(ledger([["2026-06-01", 420]], 8).balanceMin).toBeCloseTo(-30, EPS); // 60 short: 30 beyond the tolerance
   });
 
   it("nap minutes add repayment credit", () => {
     const credited = creditedSleepMin(392, 48)!;
     expect(credited).toBe(440);
-    expect(ledger([["2026-06-01", credited]], 8).balanceMin).toBeCloseTo(-40, EPS);
+    expect(ledger([["2026-06-01", credited]], 8).balanceMin).toBeCloseTo(-10, EPS);
     expect(creditedSleepMin(null, 48)).toBeNull();
     expect(creditedSleepMin(0, 48)).toBeNull();
     expect(creditedSleepMin(392, -10)).toBe(392);
   });
 
   it("debt under ten minutes clears; exactly ten remains", () => {
-    // 40 short → 40; then 0.6 × 40 = 24 less a surplus of 14.1 → 9.9 clears, of 14 → exactly 10 remains.
-    expect(ledger([["2026-06-01", 440], ["2026-06-02", 494.1]], 8).balanceMin).toBeCloseTo(0, EPS);
-    expect(ledger([["2026-06-01", 440], ["2026-06-02", 494]], 8).balanceMin).toBeCloseTo(-10, EPS);
+    // 70 short → 40; then 0.6 × 40 = 24 less a surplus of 14.1 → 9.9 clears, of 14 → exactly 10 remains.
+    expect(ledger([["2026-06-01", 410], ["2026-06-02", 494.1]], 8).balanceMin).toBeCloseTo(0, EPS);
+    expect(ledger([["2026-06-01", 410], ["2026-06-02", 494]], 8).balanceMin).toBeCloseTo(-10, EPS);
   });
 
-  it("a night within 30 minutes of need adds nothing; beyond that, the whole shortfall counts (version 40)", () => {
+  it("the first 30 minutes short never count, only what is beyond them (version 60)", () => {
     expect(DEBT_TOLERANCE_MIN).toBe(30);
     expect(ledger([["2026-06-01", 450]], 8).balanceMin).toBeCloseTo(0, EPS); // 30 short
-    expect(ledger([["2026-06-01", 449]], 8).balanceMin).toBeCloseTo(-31, EPS); // 31 short, all of it
-    // A within-tolerance night still lets the carried debt fade: 60 → 0.6 × 60 = 36.
-    expect(ledger([["2026-06-01", 420], ["2026-06-02", 460]], 8).balanceMin).toBeCloseTo(-36, EPS);
+    expect(ledger([["2026-06-01", 449]], 8).balanceMin).toBeCloseTo(0, EPS); // 31 short: 1 counts (versions 40–59: 31)
+    expect(ledger([["2026-06-01", 405]], 8).balanceMin).toBeCloseTo(-45, EPS); // 75 short
+    // A within-tolerance night still lets the carried debt fade: 30 → 0.6 × 30 = 18.
+    expect(ledger([["2026-06-01", 420], ["2026-06-02", 460]], 8).balanceMin).toBeCloseTo(-18, EPS);
     expect(DEBT_CARRY).toBe(0.6);
   });
 
@@ -368,15 +368,29 @@ describe("SleepDebtTest", () => {
     expect(l.isDebt).toBe(false);
   });
 
+  it("extra sleep offsets up to an hour of later shortfall, fades, and never shows as debt (version 60)", () => {
+    const nights = (...m: number[]) => m.map((x, i) => [`2026-06-0${i + 1}`, x] as [string, number]);
+    // 45 over, then 75 short: 0.6 × −45 + 45 = 18, where the short night alone leaves 45.
+    expect(ledger(nights(525, 405), 8).magnitudeMin).toBeCloseTo(18, EPS);
+    // Credit stops at an hour: 3 h over is worth no more than 1 h over.
+    expect(ledger(nights(660, 330), 8).magnitudeMin).toBeCloseTo(ledger(nights(540, 330), 8).magnitudeMin, EPS);
+    expect(DEBT_CREDIT_MAX_MIN).toBe(60);
+    // While there is credit the debt is 0, not its absolute value.
+    expect(ledger(nights(600, 600), 8)).toMatchObject({ balanceMin: 0, magnitudeMin: 0, isDebt: false });
+    expect(debtSeries(nights(600, 600), 8).map(([, d]) => d)).toEqual([0, 0]);
+    // It fades by 0.6 a night: after five nights on target an hour of credit is gone.
+    expect(ledger(nights(540, 480, 480, 480, 480, 480, 405), 8).magnitudeMin).toBeCloseTo(45, EPS);
+  });
+
   it("imported debt is verbatim but does not seed the local fallback", () => {
     const values = debtSeries([["2026-06-01", 420], ["2026-06-02", 480]], 8, new Map([["2026-06-01", 61.25]]));
     expect(values[0][1]).toBe(61.25);
-    expect(round1(values[1][1])).toBeCloseTo(36, EPS); // 60, then 0.6 × 60 + 0
+    expect(round1(values[1][1])).toBeCloseTo(18, EPS); // 30, then 0.6 × 30 + 0
   });
 
   it("debtSeries rounds like the ledger", () => {
     const series: [string, number][] = [["2026-06-01", 420], ["2026-06-02", 410]];
-    expect(debtSeries(series, 8).at(-1)![1]).toBeCloseTo(106, EPS); // 60, then 0.6 × 60 + 70
+    expect(debtSeries(series, 8).at(-1)![1]).toBeCloseTo(58, EPS); // 30, then 0.6 × 30 + 40
     expect(debtSeries(series, 8).at(-1)![1]).toBe(ledger(series, 8).magnitudeMin);
   });
 
@@ -457,8 +471,8 @@ describe("a night spent awake (SCORING_VERSION 25)", () => {
 
   it("debt is now monotonic in sleep: an all-nighter costs more than a 1 h night (version 24: it cost nothing)", () => {
     const after = (slept: number | null) => ledger([["2026-06-01", 450], ["2026-06-02", slept]], 7.5).magnitudeMin;
-    expect(after(60)).toBeCloseTo(390, EPS); // version 40: the whole 390-minute shortfall (version 39: 214.5)
-    expect(after(0)).toBeCloseTo(450, EPS);
+    expect(after(60)).toBeCloseTo(360, EPS); // the 390-minute shortfall less the tolerance
+    expect(after(0)).toBeCloseTo(420, EPS);
     expect(after(null)).toBe(0);
     const curve = Array.from({ length: 9 }, (_, h) => after(h * 60));
     for (let h = 1; h < curve.length; h++) expect(curve[h]).toBeLessThanOrEqual(curve[h - 1]);

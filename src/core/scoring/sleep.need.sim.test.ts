@@ -55,21 +55,21 @@ const mean = (xs: number[]) => xs.reduce((a, b) => a + b, 0) / xs.length;
 const share = (xs: number[]) => xs.filter((x) => x >= 10).length / xs.length;
 
 describe("ordinary sleepers: no more debt days than before", () => {
-  // Days 40 on. v39 / v40, share of days with 10+ min of debt and mean debt: 7 ± 0.5 h 49 % 13 / 44 % 21;
-  // 7.5 ± 0.5 38 % 9 / 35 % 15; 8 ± 0.5 38 % 9 / 35 % 15; 7.5 ± 0.3 22 % 4 / 11 % 3.
+  // Days 40 on, share of days with 10+ min of debt and mean debt, v39 / v40 / v60: 7 ± 0.5 h 49 % 13 / 44 % 21 / 18 % 5;
+  // 7.5 ± 0.5 38 % 9 / 35 % 15 / 11 % 3; 8 ± 0.5 38 % 9 / 35 % 15 / 11 % 3; 7.5 ± 0.3 22 % 4 / 11 % 3 / 1 % 0.
   it.each([
     [7.5, 0.5],
     [8, 0.5],
     [7.5, 0.3],
-  ])("%f ± %f h: debt on no more days than version 39, and at most 20 min on average", (mu, sd) => {
+  ])("%f ± %f h: debt on at most 15 % of days, and at most 5 min on average (version 60)", (mu, sd) => {
     const now = people(mu, sd, 120).flatMap((h) => days(h).slice(40).map((x) => x.debt));
     const before = people(mu, sd, 120).flatMap((h) => days(h, true).slice(40).map((x) => x.debt));
-    expect(share(now)).toBeLessThanOrEqual(share(before) + 0.01);
-    expect(mean(now)).toBeLessThanOrEqual(20);
+    expect(share(now)).toBeLessThanOrEqual(Math.min(0.15, share(before)));
+    expect(mean(now)).toBeLessThanOrEqual(5);
   });
 
-  it("7 ± 0.5 h (at the adult floor, so half their nights fall below it): at most 25 min on average", () => {
-    expect(mean(people(7, 0.5, 120).flatMap((h) => days(h).slice(40).map((x) => x.debt)))).toBeLessThanOrEqual(25);
+  it("7 ± 0.5 h (at the adult floor, so half their nights fall below it): at most 10 min on average", () => {
+    expect(mean(people(7, 0.5, 120).flatMap((h) => days(h).slice(40).map((x) => x.debt)))).toBeLessThanOrEqual(10);
   });
 });
 
@@ -80,11 +80,16 @@ describe("chronic restriction stays visible (audit S4)", () => {
   const now = cut.map((h) => days(h));
   const before = cut.map((h) => days(h, true));
 
-  it("debt in weeks 3 and 8 at least an hour (version 39: 16 and 10 min)", () => {
+  // Version 60 roughly halves the size (weeks 3 and 8: 58 and 26 min, versions 40–59: 118 and 70), because the first
+  // half hour of each short night is free. What must stay is that it shows on nearly every day.
+  it("debt shows on over 95 % of days in week 3 and 70 % in week 8, and well above version 39 (16 and 10 min)", () => {
     expect(week(before, 3, "debt")).toBeLessThan(25);
     expect(week(before, 8, "debt")).toBeLessThan(25);
-    expect(week(now, 3, "debt")).toBeGreaterThanOrEqual(90); // measured 118
-    expect(week(now, 8, "debt")).toBeGreaterThanOrEqual(60); // measured 70
+    expect(week(now, 3, "debt")).toBeGreaterThanOrEqual(50); // measured 58
+    expect(week(now, 8, "debt")).toBeGreaterThanOrEqual(22); // measured 26
+    const shown = (w: number) => share(now.map((r) => r[60 + 7 * w - 1].debt));
+    expect(shown(3)).toBeGreaterThanOrEqual(0.95); // measured 98.5 %
+    expect(shown(8)).toBeGreaterThanOrEqual(0.7); // measured 74.5 %
   });
 
   it("the need in week 8 is still at least 7.5 h (version 39: 7.1)", () => {
@@ -92,9 +97,10 @@ describe("chronic restriction stays visible (audit S4)", () => {
     expect(week(now, 8, "need")).toBeGreaterThanOrEqual(7.5);
   });
 
-  it("a 7.5 h sleeper cut to 6.5 h still reads over an hour in week 8 (version 39: 37 min)", () => {
+  it("a 7.5 h sleeper cut to 6.5 h, under the adult floor, still reads debt on 80 % of days in week 8", () => {
     const r = people(7.5, 0.4, 150, (i, h) => (i >= 60 ? h - 1 : h)).map((h) => days(h));
-    expect(week(r, 8, "debt")).toBeGreaterThanOrEqual(60);
+    expect(week(r, 8, "debt")).toBeGreaterThanOrEqual(28); // measured 32
+    expect(share(r.map((x) => x[60 + 7 * 8 - 1].debt))).toBeGreaterThanOrEqual(0.8); // measured 83.5 %
   });
 
   it("the Sleep Planner's time in bed stays inside its age cap throughout", () => {
@@ -111,7 +117,7 @@ describe("chronic restriction stays visible (audit S4)", () => {
 describe("what must still be forgiven", () => {
   it("a genuine lasting half-hour change fades to under 20 min by week 12", () => {
     const r = people(8, 0.4, 160, (i, h) => (i >= 60 ? h - 0.5 : h)).map((h) => days(h));
-    expect(mean(r.map((x) => x[60 + 83].debt))).toBeLessThan(20); // measured about 10
+    expect(mean(r.map((x) => x[60 + 83].debt))).toBeLessThan(20); // measured about 2
   });
 
   it("5 sick nights of 9.5 h raise the need by under 10 min a week later, and under 5 a month later", () => {
@@ -165,7 +171,7 @@ describe("version 42 (audit S7): the teen floor is the guideline's lower bound, 
     const sixteen = people(8.5, 0.4, 120, undefined, 21);
     const now = sixteen.flatMap((h) => agedDays(h, () => 16).slice(40).map((x) => x.debt));
     const before = sixteen.flatMap((h) => agedDays(h, () => 16, true).slice(40).map((x) => x.debt));
-    expect(mean(before)).toBeGreaterThan(40); // measured 63, on 85 % of days
+    expect(mean(before)).toBeGreaterThan(20); // measured 24 (63 with the version 40 ledger)
     expect(mean(now)).toBeLessThanOrEqual(10); // measured 8.8, on 25 %
   });
 
@@ -183,7 +189,7 @@ describe("version 42 (audit S7): the teen floor is the guideline's lower bound, 
     const before = sleepers.map((h) => agedDays(h, ageAt, true));
     const avg = (rs: Day[][], i: number, k: keyof Day) => mean(rs.map((r) => r[i][k]));
     const jump = (rs: Day[][], k: keyof Day) => Math.max(...Array.from({ length: 120 }, (_, j) => Math.abs(avg(rs, 41 + j + 1, k) - avg(rs, 41 + j, k))));
-    expect(avg(before, birthday - 1, "debt") - avg(before, birthday, "debt")).toBeGreaterThan(100); // measured 143 → 10
+    expect(avg(before, birthday - 1, "debt") - avg(before, birthday, "debt")).toBeGreaterThan(70); // measured 78 (133 with the version 40 ledger)
     expect(avg(before, birthday - 1, "need") - avg(before, birthday, "need")).toBeGreaterThan(0.9);
     expect(jump(now, "debt")).toBeLessThanOrEqual(10); // measured 4.0
     expect(jump(now, "need") * 60).toBeLessThanOrEqual(1); // measured 0.2 min
