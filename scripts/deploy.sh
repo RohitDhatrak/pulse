@@ -65,7 +65,13 @@ step "Backing up Postgres"
 if docker inspect pulse-db >/dev/null 2>&1; then
   mkdir -p backups
   f="backups/pre-deploy-$(date +%Y%m%d-%H%M%S).dump"
-  docker exec pulse-db pg_dump -U pulse -Fc pulse > "$f" && ok "saved $f ($(du -h "$f" | cut -f1))"
+  # Under a temporary name until it is whole: a broken dump must never count as one of the 10, or let a migration run.
+  if ! docker exec pulse-db pg_dump -U pulse -Fc pulse > "$f.tmp"; then
+    rm -f "$f.tmp"
+    die "backup failed; nothing was built or restarted (fix it, then run again with --force)"
+  fi
+  mv "$f.tmp" "$f"
+  ok "saved $f ($(du -h "$f" | cut -f1))"
   ls -1t backups/pre-deploy-*.dump 2>/dev/null | tail -n +11 | xargs -r rm -f
 else
   ok "no pulse-db container yet; nothing to back up"
