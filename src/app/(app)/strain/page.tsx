@@ -127,7 +127,7 @@ export default async function StrainPage({ searchParams }: PageProps<"/strain">)
 /** "Strain Target 12.0 - 15.0": a range, so it is drawn beside the KeyStatRows rather than as one (no arrow). */
 function TargetRow({ vm }: { vm: StrainVM }) {
   const t = vm.target
-  const text = t.value ? `${formatValue("decimal1", t.value.low)} - ${formatValue("decimal1", t.value.high)}` : "--"
+  const text = t.value?.easy ? `Up to ${formatValue("decimal1", t.value.high)}` : t.value ? `${formatValue("decimal1", t.value.low)} - ${formatValue("decimal1", t.value.high)}` : "--"
   const reason = t.value ? null : reasonCopy(t.reason, t.nightsLeft).short
   return (
     <div className="flex min-h-13 items-center gap-3 py-2">

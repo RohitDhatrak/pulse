@@ -43,6 +43,15 @@ export const phiPriorNights = 10;
 export const phiMax = 0.6;
 /** While the illness hold runs (an illness-ward run), φ̂ is at least this: tomorrow likely stays as unwell as today. */
 export const phiIllness = 0.6;
+/**
+ * Version 72 (audit R8): the band aims to hold `bandShare` of mornings. It was the SD of the last 14 scores, which held 61 %.
+ * Now: the SD of the last `bandWindow` scores, held toward a typical person's `bandPriorSd` with the weight of
+ * `bandPriorNights` nights, times √(1 − φ̂²) (the part persistence leaves open), times `bandZ`. More than the normal 1.28, since the level it is centred on is an estimate too.
+ */
+export const bandWindow = 28;
+export const bandPriorSd = 22;
+export const bandPriorNights = 10;
+export const bandZ = 1.5;
 export const minBandPoints = 8.0;
 export const thinBandPoints = 6.0;
 export const trustedNights = 10;
@@ -52,7 +61,7 @@ export const solidSleepNights = 7;
 export interface RecoveryForecast {
   /** Tomorrow-morning Recovery, 0–100, whole number. */
   charge: number;
-  /** Symmetric ± band, whole points. */
+  /** Symmetric ± band, whole points: holds about 8 mornings in 10 (version 72). */
   band: number;
   /** max(0, charge − band) */
   low: number;
@@ -89,7 +98,8 @@ export function forecast(a: ForecastArgs): RecoveryForecast | null {
   const nights = chargeWindow.length;
   if (nights < minBaselineNights) return null;
 
-  const sd = sampleSD(chargeWindow);
+  const bandDays = a.recentCharge.slice(-bandWindow);
+  const sd = Math.sqrt((bandDays.length * sampleSD(bandDays) ** 2 + bandPriorNights * bandPriorSd ** 2) / (bandDays.length + bandPriorNights));
   const levelDays = a.recentCharge.slice(-levelWindow);
   const level = (levelDays.length * mean(levelDays) + levelPriorNights * populationMean) / (levelDays.length + levelPriorNights);
   const phiDays = a.recentCharge.slice(-phiWindow);
@@ -103,7 +113,8 @@ export function forecast(a: ForecastArgs): RecoveryForecast | null {
   const { expectedSleepPerf, sleepAdj } = sleepNudge(center, a.sleepPerfs ?? []);
 
   const charge = Math.round(clamp(center + strainAdj + sleepAdj, 0.0, 100.0));
-  let band = Math.max(sd, minBandPoints);
+  // What persistence already explains is not uncertainty.
+  let band = Math.max(bandZ * sd * Math.sqrt(1 - phi * phi), minBandPoints);
   if (nights < trustedNights) band += thinBandPoints;
   band = Math.round(band);
 

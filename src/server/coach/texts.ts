@@ -48,7 +48,7 @@ const END: Param = { type: "date (YYYY-MM-DD), optional", description: "Inclusiv
 
 export const TOOL_DOCS: Record<string, ToolDoc> = {
   get_day: {
-    description: "Read one day's readiness before explaining Recovery or planning today. Returns Recovery contributors and personal baselines, sleep overview, Strain Target, stress and Energy Bank. Nulls carry reasons; provisional scores can change. Use get_sleep for bedtime/debt and get_health plus workouts for training decisions.",
+    description: "Read one day's readiness before explaining Recovery or planning today. Returns Recovery contributors and personal baselines, sleep overview, Strain Target, stress and Energy Bank. strain.restDay means the target is a rest day's range: a ceiling, not a goal. Nulls carry reasons; provisional scores can change. Use get_sleep for bedtime/debt and get_health plus workouts for training decisions.",
     params: { day: DAY },
   },
   get_sleep: {

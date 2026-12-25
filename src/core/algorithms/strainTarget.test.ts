@@ -52,10 +52,12 @@ describe("typical session", () => {
 });
 
 describe("strainTarget", () => {
-  it("the same Recovery means the same multiple of your typical session for light, heavy and daily trainers", () => {
+  it("the same Recovery means the same multiple of your typical session for moderate, heavy and daily trainers", () => {
     // Version 10 asked a daily trainer for up to 3.0× a session on green and a light one for 0.84×.
     for (const R of [15, 35, 58, 67, 80, 95]) {
-      const ms = Object.values(PROFILES).map((w) => multiples(target({ priorLoad: pattern(w), recovery: R })));
+      // From two starter sessions up: under that a light user's low days are held at their average (version 67).
+      const trainers = Object.values(PROFILES).filter((w) => typicalSession(w)! >= c.lightFades[1] * c.starterSession);
+      const ms = trainers.map((w) => multiples(target({ priorLoad: pattern(w), recovery: R })));
       for (const m of ms) {
         expect(m[0]).toBeCloseTo(ms[0][0], 1);
         expect(m[1]).toBeCloseTo(ms[0][1], 1);
@@ -193,12 +195,9 @@ describe("strainTarget", () => {
   });
 
   it("is shifted, not squeezed, into the 4–19 display range", () => {
-    // Sedentary on a very low Recovery: version 47's range (≈ 2.2–3.0 on a typical session of 8) moved up to start at
-    // 4. Since version 48 the starter session (30) is the least typical session, so the lowest range starts at 5.3 and
-    // the lower bound is no longer reached.
-    const sedentary = target({ priorLoad: pattern([14, 8, 8, 14, 8, 14, 8]), recovery: 5 });
-    expect(sedentary).toMatchObject({ starter: true, low: S((0.35 * c.starterSession) / c.width), high: S(0.35 * c.starterSession * c.width) });
-    expect(sedentary.low).toBeGreaterThan(c.min + 1);
+    // A light user's red day is held at their average day (version 67), but its top never goes under the lower bound.
+    const sedentary = target({ priorLoad: pattern([2, 1, 1, 2, 1, 2, 1]), recovery: 5 });
+    expect(sedentary.high).toBeCloseTo(c.min, 1);
     const huge = target({ priorLoad: pattern([5000, 50, 5000, 5000, 5000, 5000, 50]), recovery: 95 });
     expect(huge.high).toBe(c.max);
     expect(huge.high - huge.low).toBeGreaterThan(0.8);
@@ -207,6 +206,62 @@ describe("strainTarget", () => {
   it("the band follows today's Recovery", () => {
     const loads = pattern(PROFILES["moderate 4×118"]);
     expect([20, 50, 80].map((R) => target({ priorLoad: loads, recovery: R }).band)).toEqual(["red", "yellow", "green"]);
+  });
+});
+
+describe("a day that calls for rest gets a rest day's range (SCORING_VERSION 67)", () => {
+  const light = pattern([14, 5, 6, 12, 5, 9, 6]); // most days 5 to 14 TRIMP, about the owner's level
+  const average = (loads: number[]) => loads.reduce((a, v) => a + S(v), 0) / loads.length;
+
+  it("red on the starter: never above your average day, and the range stays a range", () => {
+    for (const w of [[14, 5, 6, 12, 5, 9, 6], [25, 5, 5, 25, 5, 5, 5], [9, 9, 9, 9, 9, 9, 9], [28, 0, 0, 28, 0, 0, 0]]) {
+      for (const R of [0, 10, 20, 33]) {
+        const t = target({ priorLoad: pattern(w), recovery: R, priorRecovery: Array(28).fill(45) });
+        expect(t.starter).toBe(true);
+        expect(t.high, `${w} at ${R}`).toBeLessThanOrEqual(Math.max(average(pattern(w)), c.min) + 0.01);
+        expect(t.low).toBeLessThan(t.high);
+      }
+    }
+    expect(target({ priorLoad: light, recovery: 20 })).toMatchObject({ starter: true, easy: "red", band: "red" });
+  });
+
+  it("nothing jumps: not at the starter (29 / 31 TRIMP), not at the red edge, not anywhere in Recovery or session size", () => {
+    const at = (session: number, R: number) => target({ priorLoad: pattern([session, 5, 5, session, 5, 5, 5]), recovery: R });
+    for (let R = 0; R < 100; R++) for (const k of [10, 29, 31, 45, 59, 61]) expect(Math.abs(at(k, R + 1).high - at(k, R).high), `${k} at ${R}`).toBeLessThan(0.25);
+    for (const R of [5, 25, 40]) for (let k = 20; k < 80; k++) expect(Math.abs(at(k + 1, R).high - at(k, R).high), `${k} at ${R}`).toBeLessThan(0.3);
+  });
+
+  it("a better Recovery never asks for less", () => {
+    for (const w of [[14, 5, 6, 12, 5, 9, 6], [40, 5, 5, 40, 5, 5, 5], ...Object.values(PROFILES)]) {
+      for (let R = 0; R < 100; R++) expect(target({ priorLoad: pattern(w), recovery: R + 1 }).high, `${w} at ${R}`).toBeGreaterThanOrEqual(target({ priorLoad: pattern(w), recovery: R }).high - 1e-9);
+    }
+  });
+
+  it("a normal night or better, and anyone training from two starter sessions up, is as before", () => {
+    for (const R of [58, 90]) expect(target({ priorLoad: light, recovery: R })).toMatchObject({ high: S(c.starterSession * Math.exp(recoveryLogMultiplier(R)) * c.width) });
+    for (const k of ["moderate 4×118", "heavy 5×300", "daily 7×150"]) {
+      const t = target({ priorLoad: pattern(PROFILES[k]), recovery: 10 });
+      expect(t).not.toHaveProperty("easy");
+      expect(t.high).toBeCloseTo(S(0.35 * typicalSession(PROFILES[k])! * c.width), 10);
+    }
+  });
+
+  it("an illness signal: below a training day for everyone, whatever the Recovery", () => {
+    for (const w of [...Object.values(PROFILES), [14, 5, 6, 12, 5, 9, 6]]) {
+      for (const R of [5, 40, 95]) {
+        const t = target({ priorLoad: pattern(w), recovery: R, unwell: true });
+        expect(t.easy).toBe("illness");
+        expect(T(t.high)).toBeLessThanOrEqual(Math.max(c.trainingDayShare * T(t.base), T(c.min)) + 0.1);
+        expect(t.high).toBeLessThanOrEqual(target({ priorLoad: pattern(w), recovery: R }).high);
+        expect(t.low).toBeLessThan(t.high);
+      }
+    }
+  });
+
+  it("someone who never moves still gets a range, up to Strain 4", () => {
+    const t = target({ priorLoad: pattern([0, 0, 0.5, 0, 0, 0, 0]), recovery: 10 });
+    expect(t.high).toBeCloseTo(c.min, 1);
+    expect(t.low).toBeGreaterThan(0);
   });
 });
 
@@ -254,6 +309,24 @@ describe("following the target for 26 weeks (closed loop)", () => {
       return { low, high };
     };
     expect(follow(0, v10)).toBeLessThan(0.2);
+  });
+});
+
+describe("a light user following the target for 26 weeks (SCORING_VERSION 67)", () => {
+  it("is never driven down to nothing: the hold on low days stops at the starter", () => {
+    for (const session of [20, 35, 50]) {
+      for (const R of [20, 40, 58]) {
+        const loads: number[] = pattern([session, 6, session, 6, session, session, 6]);
+        for (let d = 0; d < 182; d++) {
+          const t = target({ priorLoad: loads, recovery: R, priorRecovery: Array(28).fill(R) });
+          loads.push([0, 2, 4, 5].includes(d % 7) ? Math.sqrt(T(t.low) * T(t.high)) : 6);
+        }
+        // One normal night still asks for at least the starter session.
+        const back = target({ priorLoad: loads, recovery: 58 });
+        expect(back.base, `${session} at ${R}`).toBeGreaterThanOrEqual(S(c.starterSession) - 1e-9);
+        expect(T(back.high), `${session} at ${R}`).toBeGreaterThan(c.starterSession);
+      }
+    }
   });
 });
 

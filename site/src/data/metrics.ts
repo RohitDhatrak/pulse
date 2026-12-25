@@ -148,7 +148,7 @@ const META: Record<string, Meta> = {
       },
       {
         q: "Why does weightlifting give me low Strain?",
-        a: "Strain reads heart rate only. Effort that barely raises heart rate, such as heavy sets with long rests, earns few points.",
+        a: "Strain reads heart rate, with steps used only to count brisk walks. Effort that barely raises heart rate, such as heavy sets with long rests, earns few points.",
       },
     ],
   },
@@ -218,7 +218,7 @@ const META: Record<string, Meta> = {
       },
       {
         q: "Why is my Pulse Age older than my real age?",
-        a: "The reference is a fit person of your age and sex, not an average one, so many people start older than their age. Steps, VO2 max and time in heart-rate zones usually move it most.",
+        a: "The reference is a person of your age and sex who meets health guidelines, not an average one, so many people start older than their age. Steps, VO2 max and time in heart-rate zones usually move it most.",
       },
     ],
   },
@@ -428,8 +428,8 @@ const EXTRA_DOCS: (ScoreDoc & Meta)[] = [
       {
         title: "What goes in",
         rows: [
-          { term: "Sleeping resting heart rate", detail: "The lowest 5-minute average heart rate during the main sleep, in bpm. Recovery, Strain and the Health Monitor use this." },
-          { term: "Google's daily resting heart rate", detail: "Google Health's own daily value. Pulse Age uses this one, and Strain falls back to it when there is no sleeping value." },
+          { term: "Sleeping resting heart rate", detail: "The lowest 5-minute average heart rate during the main sleep, in bpm. Strain uses it, raised by 10 bpm, only when Google has had no daily value for 30 days." },
+          { term: "Google's daily resting heart rate", detail: "Google Health's own daily value. Pulse Age and Strain use this one, and Recovery does until your sleeping heart rate has 14 nights of history." },
         ],
       },
       {

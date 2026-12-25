@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { recovery } from "../scoring/recovery";
 import { people, rng, scoreDay, warmUp, type Scenario } from "./__sim__/days";
-import { bankUntil, energyBank, energyBankConfig, energyStart, minuteLoad, type EnergyBankInput } from "./energyBank";
+import { bankUntil, energyBank, energyBankConfig, energyStart, minuteLoad, stepsToTotal, type EnergyBankInput } from "./energyBank";
 
 const start = 1_790_000_000 - (1_790_000_000 % 86_400);
 const N = 1440;
@@ -295,5 +295,21 @@ describe("the bank runs from wake to the next sleep (SCORING_VERSION 54)", () =>
   it("a past night with no sleep (the band off) stops at the day's last heart rate, or its end, as before", () => {
     expect(bankUntil({ ...base, lastHrTs: 23 * H, next: { lastHrTs: 30 * H, lastStepTs: 30 * H } })).toBe(23 * H + 60);
     expect(bankUntil({ ...base, lastHrTs: null })).toBe(dayEnd);
+  });
+});
+
+describe("stepsToTotal (SCORING_VERSION 70)", () => {
+  const sum = (xs: (number | null)[]) => xs.reduce<number>((a, v) => a + (v ?? 0), 0);
+  it("scales minutes that add up to more than the day's total down to it, keeping gaps and shape", () => {
+    const out = stepsToTotal([100, null, 0, 50], 120);
+    expect(out).toEqual([80, null, 0, 40]);
+    expect(sum(out)).toBeCloseTo(120, 9);
+  });
+  it("never scales up, and leaves a day without a total alone", () => {
+    for (const total of [150, 9000, null, undefined]) expect(stepsToTotal([100, 50], total)).toEqual([100, 50]);
+  });
+  it("stops at 0.7 while the total is still catching up with the minutes", () => {
+    for (const total of [0, 10, 100]) expect(sum(stepsToTotal([1000, 1000], total))).toBeCloseTo(1400, 9);
+    expect(stepsToTotal([], 0)).toEqual([]);
   });
 });

@@ -23,6 +23,7 @@ import {
   strainMetric,
   todayOf,
   toStrain,
+  zoneMin,
   type ExerciseRow,
   trendPoints,
 } from "./common";
@@ -52,12 +53,9 @@ export async function getStrain(day: string, ctx: QueryCtx): Promise<StrainVM> {
       ? none(isToday ? "awaiting_sleep_sync" : "band_not_worn")
       : t.reason !== null
         ? fromReason(t.reason, isToday, t.nightsLeft)
-        : ok({ low: t.low, high: t.high, estimate: t.coldStart || (t.starter ?? false), acwrRule: t.acwrRule });
+        : ok({ low: t.low, high: t.high, estimate: t.coldStart || (t.starter ?? false), acwrRule: t.acwrRule, ...(t.easy && { easy: t.easy }) });
 
   const strengthMin = (d: string) => exs.filter((e) => e.day === d && isStrength(e)).reduce((a, e) => a + (e.endTs - e.startTs) / 60, 0);
-  // Time in zones from..to-1 (0-based), the same zones as the zone chart and Pulse Age.
-  const zoneMin = (r: DayRow | undefined, from: number, to: number) =>
-    r?.s1 && r.s1.hrCount > 0 ? r.s1.zoneSeconds.slice(from, to).reduce((a, b) => a + b, 0) / 60 : null;
   const reason = hrReason(row?.s1 ?? null);
   const stat = (key: string, label: string, pick: (d: string) => number | null, unit: string | undefined, why = reason): KeyStat => {
     const prior = meanSd(Array.from({ length: 30 }, (_, k) => pick(addDays(day, -k - 1))));
@@ -126,14 +124,21 @@ const COACH_MAX_MIN = 120;
 const ZONE2_LOAD = 2;
 
 /** Strain Coach copy (spec §7.3), by position against the day's target. A finished day gets the result, not advice. */
-export function coach(strain: Metric<number>, target: { low: number; high: number } | null, row: DayRow | undefined, isToday = true): string | null {
+export function coach(strain: Metric<number>, target: { low: number; high: number; easy?: "illness" | "red" } | null, row: DayRow | undefined, isToday = true): string | null {
   if (strain.value == null || !target) return null;
   const { low, high } = target;
   const range = `${fmt1(low)} - ${fmt1(high)}`;
+  if (!isToday && target.easy) {
+    // A rest day's range is a ceiling: less is what it asked for.
+    return `This was a rest day: up to ${fmt1(high)}. You reached ${fmt1(strain.value)}, ${strain.value <= high ? "within" : "above"} it.`;
+  }
   if (!isToday) {
     const at = strain.value < low ? "below" : strain.value <= high ? "inside" : "above";
     return `Your target was ${range}. You reached ${fmt1(strain.value)}, ${at} it.`;
   }
+  const past = strain.value > high;
+  if (target.easy === "illness" && !past) return `Your vitals or your journal point to illness. Rest today: up to ${fmt1(high)} is plenty, and there’s no need to reach it.`;
+  if (target.easy === "red" && !past) return `Your body needs rest today. No more than your average day: keep strain under ${fmt1(high)}.`;
   if (row?.recovery?.value != null && row.recovery.value < 34) return `Your body needs rest today. Keep strain between ${range.replace(" - ", " and ")}.`;
   if (strain.value < low) {
     // Strain is logarithmic, so the same gap takes far longer higher up: work it out in load.

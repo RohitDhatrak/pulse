@@ -697,8 +697,10 @@ describe("Strain Target's starter session on the seed (SCORING_VERSION 48)", () 
   });
 
   it("the same days for someone whose heart rate never reaches zone 1: a starter target every day (version 47: calibrating)", async () => {
-    // A max HR of 400 puts zone 1 (50 % of reserve) above 220 bpm, so every day's TRIMP is 0.
+    // A max HR of 400 puts zone 1 (40 % of reserve) near 200 bpm, and without steps (walking counts since version 65)
+    // every day's TRIMP is 0.
     const flat = await seeded([NOW], { compute: false });
+    await flat.execute(sql`delete from steps_days`);
     await recompute(flat, { ...OPTS, profile: { ...PROFILE, maxHr: 400 } });
     let targets = 0;
     let calibrating = 0;

@@ -6,7 +6,7 @@ import { dailyScores, intradayDirty } from "../db/schema";
 import { readHr, readSamples } from "../samples";
 import { addDays, localMidnight, zoneOn } from "../time";
 import { hrRecovery } from "@/core/scoring/hrRecovery";
-import { sessionRestingHR } from "@/core/scoring/restingHr";
+import { dailyRestingHr, restingFallbackConfig, sessionRestingHR } from "@/core/scoring/restingHr";
 import { nightSummary } from "@/core/scoring/sleep";
 import { defaultRestingHR, strain, strainDetail } from "@/core/scoring/strain";
 import type { BaselineState, HrSample } from "@/core/scoring/types";
@@ -19,6 +19,15 @@ import { type PipelineOptions, SCORING_VERSION, type Stage1Activity, type Stage1
 /** A baseline whose centre is set, so stress() scores every still minute; only the still mask is kept. */
 const MASK_BASELINE: BaselineState = { baseline: 0, spread: 1, nValid: 1, nightsSinceUpdate: 0, status: "calibrating" };
 
+/** Google's last daily resting HR in the days before `day` (version 66), or null. Earlier days only. */
+function carriedRhr(data: Data, day: string): number | null {
+  for (let k = 1; k <= restingFallbackConfig.carryDays; k++) {
+    const v = data.metrics.get(addDays(day, -k))?.rhrBpm;
+    if (v != null) return v;
+  }
+  return null;
+}
+
 function stage1Key(data: Data, day: string, opts: PipelineOptions) {
   const zone = zoneOn(opts.timeZone, day);
   const lo = data.dayStart(day);
@@ -29,7 +38,7 @@ function stage1Key(data: Data, day: string, opts: PipelineOptions) {
       SCORING_VERSION,
       zone, // the day's bounds come from it
       opts.profile.maxHr,
-      data.metrics.get(day)?.rhrBpm ?? null,
+      data.metrics.get(day)?.rhrBpm ?? { carried: carriedRhr(data, day) },
       main ? [main.id, main.startTs, main.endTs] : null,
       touching(data.sessions, lo, hi).map((s) => [s.id, s.startTs, s.endTs, s.isMain]),
       touching(data.exercises, lo, hi + 330).map((e) => [e.id, e.startTs, e.endTs, e.type, e.day]),
@@ -74,12 +83,12 @@ export async function stage1(db: Db, data: Data, opts: PipelineOptions): Promise
     const hi = Math.max(...batch.map((b) => b.hi));
     const [hrAll, stepsAll] = await Promise.all([
       readHr(db, userId, lo, hi),
-      readSamples(db, "steps", userId, Math.min(...batch.map((b) => b.start)), Math.max(...batch.map((b) => b.end))),
+      readSamples(db, "steps", userId, Math.min(...batch.map((b) => b.start)), hi),
     ]);
     const scores: (typeof dailyScores.$inferInsert)[] = [];
     const series: { day: string; kind: string; data: (number | null)[] }[] = [];
     for (const b of batch) {
-      const steps = between(stepsAll, b.start, b.end).map((s) => ({ ts: s.ts, steps: s.v }));
+      const steps = between(stepsAll, b.start, b.hi).map((s) => ({ ts: s.ts, steps: s.v }));
       const r = stage1Day(data, b.day, b.start, b.end, b.main, b.exs, between(hrAll, b.lo, b.hi), steps, keys.get(b.day)!, opts);
       // Stage 1 never stamps scoring_version (a new row gets 0) and leaves intraday_dirty alone: stage 2 does
       // both when it commits, so a crash between the stages still shows up in needsRecompute.
@@ -130,9 +139,8 @@ function stage1Day(
   const maxHr = opts.profile.maxHr;
   const dayHr = hr.filter((s) => s.ts >= start && s.ts < end);
   const sessionRhr = main ? sessionRestingHR(main.startTs, main.endTs, hr) : null;
-  // Google's daily resting HR first; Pulse's sleep-session estimate only on days Google has none.
-  const dailyRhr = data.metrics.get(day)?.rhrBpm ?? null;
-  const restingHr = dailyRhr ?? sessionRhr ?? defaultRestingHR;
+  // Google's daily resting HR first, then its last one, then Pulse's sleep-session estimate moved to its level (version 66).
+  const { value: restingHr, source: restingHrSource } = dailyRestingHr(data.metrics.get(day)?.rhrBpm ?? null, carriedRhr(data, day), sessionRhr, defaultRestingHR);
   // Five zones on heart-rate reserve from the day's resting HR, the same zones Strain counts.
   const zoneSet = hrZones(restingHr, maxHr);
   const tiz = (xs: HrSample[]) => timeInZone(xs, zoneSet).seconds;
@@ -140,7 +148,10 @@ function stage1Day(
   const means = minuteMeanHr(dayHr, start, end);
   const n = means.length;
   const steps = new Array<number>(n).fill(0);
-  for (const s of stepRows) steps[Math.floor((s.ts - start) / 60)] = s.steps;
+  // `stepRows` run past the day's end with a workout that crosses midnight, for its own Strain only.
+  const stepsBy = new Map(stepRows.map((s) => [Math.floor((s.ts - start) / 60), s.steps]));
+  const stepsAt = (ts: number) => stepsBy.get(Math.floor((ts - start) / 60)) ?? 0;
+  for (const [m, v] of stepsBy) if (m < n) steps[m] = v;
   const excluded = [...touching(data.sessions, start, end), ...touching(data.exercises, start, end)].map((x) => ({
     start: x.startTs,
     end: x.endTs,
@@ -153,7 +164,7 @@ function stage1Day(
   const noon = Math.min(n, 720);
   const withHr = (from: number, to: number) => means.slice(from, to).filter((v) => v != null).length;
 
-  const dayStrain = strainDetail(dayHr, maxHr, restingHr);
+  const dayStrain = strainDetail(dayHr, maxHr, restingHr, undefined, undefined, null, stepsAt);
   const s1: Stage1Day = {
     key,
     hrCount: dayHr.length,
@@ -162,7 +173,7 @@ function stage1Day(
     lastHrTs: dayHr.at(-1)?.ts ?? null,
     lastStepTs: stepRows.reduce<number | null>((a, x) => (x.steps > 0 && x.ts >= start && x.ts < end && (a == null || x.ts > a) ? x.ts : a), null),
     restingHr,
-    restingHrSource: dailyRhr != null ? "daily" : sessionRhr != null ? "session" : "default",
+    restingHrSource,
     maxHr,
     effort: dayStrain?.effort ?? null,
     trimp: dayStrain?.trimp ?? null,
@@ -176,7 +187,7 @@ function stage1Day(
     const xs = hr.filter((s) => s.ts >= e.startTs && s.ts <= e.endTs);
     return {
       id: e.id,
-      effort: strain(xs, maxHr, restingHr),
+      effort: strain(xs, maxHr, restingHr, undefined, undefined, null, stepsAt),
       hrCount: xs.length,
       avgHr: xs.length ? round(xs.reduce((a, s) => a + s.bpm, 0) / xs.length, 1) : null,
       maxHr: xs.length ? Math.max(...xs.map((s) => s.bpm)) : null,

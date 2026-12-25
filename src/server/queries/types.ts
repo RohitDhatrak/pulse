@@ -96,6 +96,8 @@ export type SleepPlanVM = {
   parts: { baselineMin: number; strainMin: number; debtMin: number; napMin: number; napAsleepMin: number };
   /** Tomorrow's typical wake, epoch ms. */
   wakeAt: number;
+  /** When you usually wake on such days, epoch ms; null when it is within an hour, so one time says it (version 73). */
+  wakeRange: { from: number; to: number } | null;
   weekend: boolean;
   /** `needPct`: the share of tonight's need the plan delivers, whole percent; below `share` × 100 when capped. */
   plans: { key: "peak" | "perform" | "get_by"; label: "Peak" | "Perform" | "Get by"; share: number; needPct: number; sleepMin: number; bedtimeAt: number }[];
@@ -215,7 +217,7 @@ export type StrainVM = {
   isToday: boolean;
   strain: Metric<number>;
   soFar: boolean;
-  target: Metric<{ low: number; high: number; estimate: boolean; acwrRule: "capped" | "returning" | null }>;
+  target: Metric<{ low: number; high: number; estimate: boolean; acwrRule: "capped" | "returning" | null; easy?: "illness" | "red" }>;
   summary: KeyStat[];
   coach: string | null;
   hr: Metric<HrChart>;

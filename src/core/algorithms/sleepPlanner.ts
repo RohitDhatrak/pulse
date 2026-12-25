@@ -9,6 +9,7 @@
 // extras (strain and debt repayment), never the baseline need: a 1 h 50 min nap took a 7.5 h need to 5 h 40 min, though
 // a nap is mostly light sleep, doesn't replace the night, and is already credited to the debt ledger.
 import { strainPointsAbove } from "../scoring/load";
+import { percentile } from "../scoring/strain";
 
 export const sleepPlannerConfig = {
   /** Hours of extra need per Day Strain point (0–21) above your typical session (*tunable*; no published source). */
@@ -27,6 +28,14 @@ export const sleepPlannerConfig = {
    */
   similarWakeMin: 120,
   minSimilarNights: 2,
+  /**
+   * Version 73: the range you usually wake in, the middle 80 % of the last `rangeNights` nights of tomorrow's kind (at least
+   * `minRangeNights`). Null past `maxRangeMin`: a rotating schedule has no usual range.
+   */
+  rangeNights: 28,
+  minRangeNights: 5,
+  rangeTail: 0.1,
+  maxRangeMin: 360,
   /** Efficiency when no night has one (*tunable*). */
   defaultEfficiency: 0.9,
   /** Shares of need to plan bedtimes for (spec). */
@@ -106,6 +115,8 @@ export interface SleepPlan {
   wakeMin: number | null;
   /** How many recent nights the wake time came from (version 41). */
   wakeNights: number;
+  /** The range you usually wake in on such days (version 73), minutes from the wake day's midnight; `low` can be negative, `high` past 1439. */
+  wakeRange: { low: number; high: number } | null;
   weekend: boolean;
   /** Median efficiency of the recent nights (or the default). */
   efficiency: number;
@@ -149,6 +160,22 @@ export function circularMedianMin(mins: number[]): number | null {
   const cut = (mean + 720) % 1440;
   const unrolled = mins.map((v) => (mean < 720 ? (v >= cut ? v - 1440 : v) : v < cut ? v + 1440 : v));
   return ((median(unrolled)! % 1440) + 1440) % 1440;
+}
+
+/**
+ * The range recent mornings of tomorrow's kind fall in, always holding `wakeMin` itself (version 73). One typical time hid
+ * an irregular schedule: the owner's was 63 minutes off on average, and no other single estimate did better on both datasets.
+ */
+export function wakeRange(nights: WakeNight[], weekend: boolean, wakeMin: number | null): { low: number; high: number } | null {
+  const c = sleepPlannerConfig;
+  if (wakeMin == null) return null;
+  const kind = nights.slice(-c.rangeNights).filter((n) => isWeekendDay(n.day) === weekend);
+  if (kind.length < c.minRangeNights) return null;
+  // Offsets from the typical time on the 24 h circle, −720 to 720.
+  const off = kind.map((n) => ((((n.wakeMin - wakeMin + 720) % 1440) + 1440) % 1440) - 720).sort((a, b) => a - b);
+  const low = Math.min(0, percentile(off, 100 * c.rangeTail));
+  const high = Math.max(0, percentile(off, 100 * (1 - c.rangeTail)));
+  return high - low > c.maxRangeMin ? null : { low: wakeMin + low, high: wakeMin + high };
 }
 
 function median(xs: number[]): number | null {
@@ -198,5 +225,5 @@ export function sleepPlan(input: SleepPlannerInput): SleepPlan {
           const sleepMin = capped ? inBedMin * planningEfficiency : share * needMin;
           return { share, sleepMin, inBedMin, bedtimeMin: wakeMin - inBedMin };
         });
-  return { needMin, parts, wakeMin, wakeNights: pool.length, weekend, efficiency, planningEfficiency, efficiencyFloored: efficiency < c.minPlanningEfficiency, inBedCapMin, capped, plans };
+  return { needMin, parts, wakeMin, wakeNights: pool.length, wakeRange: wakeRange(input.nights, weekend, wakeMin), weekend, efficiency, planningEfficiency, efficiencyFloored: efficiency < c.minPlanningEfficiency, inBedCapMin, capped, plans };
 }

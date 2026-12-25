@@ -75,6 +75,11 @@ flowchart TB
    - If ACWR > 1.3 (`acwrRule: "capped"`), or none of the last 5 days was a training day, worn or not
      (`"returning"`), then `top = min(top, ref)` and `bottom = min(bottom, top / 1.5625)`, so the width is kept.
    - "capped" wins the label when both apply.
+   - **Rest days** (*since version 67*, § Why version 67). With `average` = the mean Day Strain of the window, as load:
+     - `unwell` (illness signal raised, or illness logged for yesterday): `top = min(top, average, 0.3 × ref)`, `easy: "illness"`;
+     - else `top` moves towards `average` by `hold` in ln load, when `average` is lower. `hold` is 1 at Recovery 33 and below,
+       0 from 58 (`restFades`), times 1 for sessions up to the starter, 0 from twice it (`lightFades`). On red: `easy: "red"`.
+     - `top` never goes under Strain 4, and `bottom = min(bottom, top / 1.5625)` may.
 7. **Display.**
    - Each bound goes through `toStrainScale(trimpToStrain(x))`.
    - A range below 4 or above 19 is **shifted** into [4, 19], never squeezed. Since version 48 the lowest possible
@@ -261,6 +266,50 @@ strength sessions. The target was reached on 3 of 68 days.
 - `starterSession`, `minSeenLoad` and `acwrChronicFloor` are unchanged: the regular trainer's targets and training-load
   bands hardly move, and the owner's load is still light.
 
+## Why version 65: brisk walking counted as nothing
+
+**The problem.** Of 579 minutes the owner walked at 100+ steps a minute, 10 % reached zone 1; the median was 27 % of
+reserve. A day of 9,515 steps had Strain 0.0, because its highest heart rate was half a beat under zone 1. Strain hardly
+followed steps (r 0.15).
+
+**The fix** (`walkWeight`, `strain.ts`). A reading below zone 1 in a minute with steps earns
+`0.5 × min(1, (steps − 80) / 20) × (%HRR / 40)` zone 1 minutes. 100 steps a minute is about 3 METs, a common mark for moderate
+effort. Both factors are ramps, so there is no new cliff, and steps counted while sitting (a car, a pram) earn next to nothing.
+Zones, zone minutes, Pulse Age and the Energy Bank's load are unchanged (the bank already charges steps below zone 1).
+
+| Owner, 73 fully worn days | v64 | 0.25 flat at 100+ | **chosen** | 1.0 × share |
+|---|---|---|---|---|
+| Days under Strain 1 | 10 | 5 | **5** | 4 |
+| Median Day Strain | 4.6 | 5.2 | **5.8** | 6.6 |
+| Dec 19 (9,515 steps) | 0.0 | 6.7 | **7.6** | 9.2 |
+| Correlation with steps | 0.15 | 0.34 | **0.40** | 0.49 |
+
+On the demo user (a regular trainer) Day Strain rises 0.8 on average and targets hardly move. A day whose minute steps are missing
+(stress.md § Why version 64) has no walking to count, so its Strain can read low.
+
+## Why version 66: zones without Google's resting HR
+
+Without Google's daily value the zones started from Pulse's sleep estimate, 11.8 bpm lower on the owner's nights (8.6 in an earlier
+check), and Effort read 42 % higher. Now the last value within 30 days stands in (it moves 0.76 bpm a day on average), then the
+sleep estimate + 10 (`dailyRestingHr`, `restingHr.ts`). Owner's mean Effort with every value removed: 31.8 → **27.3**, against
+26.4 with them. Earlier days only, so history never changes.
+
+## Why version 67: a red day asked for more than usual
+
+**The problem.** On all 13 of the owner's red days the target's low end was above their usual day (6.4–7.4 against 4.6), and on
+one the Health Monitor said to take it easy. A light user's target is built on a session well above their average day, and Strain
+Target didn't read the illness signal.
+
+**The fix** is the rest-day hold in § Formula, step 6. Red days on the owner's data: 6.4–7.4 → **5.6–6.5**.
+
+**Shown as a ceiling.** On an `easy` day screens say "Up to 6.5", a lower Strain counts as on target in reports, and a past day reads "within it". A range
+with a low end told a person who rested on a red day that they fell short.
+
+**Rejected:**
+- A hard cap on red: the target jumped 1.8 points between Recovery 33 and 34.
+- The hold for everyone: it feeds on itself. Following the target for 26 weeks on poor Recovery took a 4 × 118 trainer down to
+  9–34 % of their session. Fading it out by twice the starter leaves every such trainer exactly as before.
+
 ## Constants (`strainTargetConfig`)
 
 | Constant | Value | Why |
@@ -276,7 +325,8 @@ strength sessions. The target was reached on 3 of 68 days.
 | `acwrCapAbove` | 1.3 | Gabbett 2016's sweet-spot edge |
 | `breakDays` | 5 | longer than an ordinary gap between sessions (≤ 3 days on the seed) |
 | `starterSession` | 30 TRIMP (Strain 8.1) | version 48: about half an hour in zone 1 or a quarter in zone 2, roughly a day's share of 150 moderate minutes a week; swept (§ Why version 48) |
-| `min` / `max` | 4 / 19 | display bounds (spec); since version 48 the lower one isn't reached |
+| `restFades` / `lightFades` | Recovery 33 → 58 / 1 → 2 starter sessions | version 67; *tunable* |
+| `min` / `max` | 4 / 19 | display bounds (spec); a rest-day range (version 67) may start below 4 |
 
 ## Worked examples
 

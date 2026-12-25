@@ -1534,6 +1534,59 @@ const GOLDEN: Record<number, Record<string, string>> = {
     "intraday_series.stress": "e912545ff24786c6",
     "reports": "b76fd5151a7875a8",
   },
+  // 65-70 (algorithm audit 2026-12-24): brisk walking in Strain (strain, activities, training_load, strain_target, planner,
+  // reports), strength from none in Pulse Age (healthspan), the 28-day provisional label (stress row only; its series is the same), and the
+  // rest-day target. In recovery only the forecast moved (it reads the load; parity.test.ts has the scores). Sleep, the health monitor, fitness, journal impact, the Energy Bank and every series are unchanged.
+  70: {
+    "daily_scores.scoring_version": "a70462f391513797",
+    "daily_scores.strain": "291a098975f892c2",
+    "daily_scores.activities": "1d74b4631e1c2595",
+    "daily_scores.session_rhr_bpm": "2f808b51bd7a0bc8",
+    "daily_scores.recovery": "e593fba43732ec34",
+    "daily_scores.sleep": "4d8517f6bdeb3e49",
+    "daily_scores.training_load": "464114c2ccf95516",
+    "daily_scores.strain_target": "0d7484d61bb34cb6",
+    "daily_scores.sleep_planner": "3878cf0e27b84649",
+    "daily_scores.energy_bank": "55235d367e0a4e60",
+    "daily_scores.stress": "cc5e66f217f6bb87",
+    "daily_scores.health_monitor": "41cafe1769a092a4",
+    "daily_scores.healthspan": "271314298e7918d8",
+    "daily_scores.fitness": "25d0e3cd10e4e971",
+    "daily_scores.journal_impact": "2947aec7a9797d09",
+    "intraday_series.energy_bank": "3b9719327aee0599",
+    "intraday_series.hr": "5ca83bb68dad9033",
+    "intraday_series.load": "741b8ed6115f0272",
+    "intraday_series.steps": "365f44b3b851829b",
+    "intraday_series.still_hr": "137b4b39d61ba03e",
+    "intraday_series.stress": "e912545ff24786c6",
+    "reports": "c916f4ed1dfb2d7f"
+  },
+  // 71-73 (known issues of the same audit): the forecast's band (in recovery) and the planner's `wakeRange`. Stress changes only
+  // without a daily step total, which no demo day lacks, so everything else is the same but the stamp (and strain's key).
+  73: {
+    "daily_scores.scoring_version": "34cb218708e7804b",
+    "daily_scores.strain": "b0ecfb31208df480",
+    "daily_scores.activities": "1d74b4631e1c2595",
+    "daily_scores.session_rhr_bpm": "2f808b51bd7a0bc8",
+    "daily_scores.recovery": "b68d73798e6815b1",
+    "daily_scores.sleep": "4d8517f6bdeb3e49",
+    "daily_scores.training_load": "464114c2ccf95516",
+    "daily_scores.strain_target": "0d7484d61bb34cb6",
+    "daily_scores.sleep_planner": "8206ae2dab68ff1b",
+    "daily_scores.energy_bank": "55235d367e0a4e60",
+    "daily_scores.stress": "cc5e66f217f6bb87",
+    "daily_scores.health_monitor": "41cafe1769a092a4",
+    "daily_scores.healthspan": "271314298e7918d8",
+    "daily_scores.fitness": "25d0e3cd10e4e971",
+    "daily_scores.journal_impact": "2947aec7a9797d09",
+    "intraday_series.energy_bank": "3b9719327aee0599",
+    "intraday_series.hr": "5ca83bb68dad9033",
+    "intraday_series.load": "741b8ed6115f0272",
+    "intraday_series.steps": "365f44b3b851829b",
+    "intraday_series.still_hr": "137b4b39d61ba03e",
+    "intraday_series.stress": "e912545ff24786c6",
+    "reports": "c916f4ed1dfb2d7f"
+  },
 };
 
 // Numbers are rounded to 10 significant digits first, so a last-ulp difference in Math between Node

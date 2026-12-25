@@ -9,6 +9,7 @@
 // apply to rolling 7-day windows; no result before 14 days of activity data; strength is unknown until a workout is
 // logged; and the strength, sleep, lean-mass, SRI and resting-HR curves were corrected.
 // Since SCORING_VERSION 55: Pace's 30-day window with no daily VO2max is calibrated like the 6 months, not raw runs.
+// Since SCORING_VERSION 68: strength is measured from none, what a typical adult does, so it only ever earns years.
 // Since SCORING_VERSION 56: the pipeline gives strength minutes from the logs on every day, worn or not.
 import { isoEpochDay } from "../scoring/baselines";
 import { piecewiseLinear, referenceVo2max, vo2maxAtPercentileExtended, type Knots, type Sex } from "./fitnessLevel";
@@ -153,10 +154,9 @@ export const healthspanConfig = {
   /** Earlier 30-day windows are read this many days apart. */
   paceNoiseStepDays: 7,
   /**
-   * Strength's ln HR is weighted n / (n + this) for n logged strength workouts in the 6 months (version 29). The
-   * reference (40 min/week) is the curve's nadir, so the term can only add years, and every worn day after the first
-   * log counts as 0 without one: a single logged session added about 1.5 years, then fell away overnight 180 days
-   * later. One log now counts 11 %, a weekly habit (26) 76 %. 4 left one log at +0.3; 12 hid a low, logged habit.
+   * Strength's ln HR is weighted n / (n + this) for n logged strength workouts in the 6 months (version 29): a few logs
+   * are weak evidence of a habit. One log counts 11 %, a weekly habit (26) 76 %. Since version 68 the term only earns
+   * years, so the weight keeps one or two sessions from earning a habit's worth.
    */
   strengthLogPrior: 8,
   /** Activity curves are applied per trailing window of this many days, then averaged (version 19). */
@@ -182,7 +182,12 @@ export const healthspanConfig = {
     /** WHO's 150 min of moderate activity, counted from 40 % of reserve (version 59; was 100, from 50 %). */
     zone13: 150,
     zone45: 15,
-    strength: 40,
+    /**
+     * None (version 68): most adults do no strength work (57.8 % of 397,423 US adults, Bennie 2018), so that is also what
+     * "not logged" stands for. At 40, the curve's best point, the term could only add years, and lifting for some weeks
+     * and stopping scored worse than never logging.
+     */
+    strength: 0,
     leanMass: { male: 18.9, female: 15.4 },
   },
   /** A typical person, used only for a missing input (sources in the doc). Zones and strength are the reference. */

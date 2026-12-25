@@ -110,6 +110,7 @@ export async function dayDigest(ctx: QueryCtx, day: string) {
       scale: "0-21",
       soFar: strain.soFar,
       target: strain.target.value ? [round(strain.target.value.low, 1), round(strain.target.value.high, 1)] : null,
+      ...(strain.target.value?.easy && { restDay: strain.target.value.easy === "illness" ? "illness_signal" : "red_recovery" }),
       coachLine: strain.coach,
     },
     energyBank: { value: bank.value ? { current: round(bank.value.current), charged: round(bank.value.charged), drained: round(bank.value.drained), asOf: bank.value.until, ...(bank.value.stepsMissing && { stepsMissing: true }) } : null, reason: bank.reason, provisional: bank.provisional },

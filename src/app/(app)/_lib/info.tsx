@@ -72,7 +72,7 @@ export const STRAIN_TARGET_INFO: InfoContent = {
   body: (
     <p>
       Your Strain Target is a range for today, set from your Recovery and your training load over the last 28&nbsp;days. Inside it, training builds
-      fitness without digging a recovery hole.
+      fitness without digging a recovery hole. On a rest day it shows only a top: less is fine.
     </p>
   ),
 }

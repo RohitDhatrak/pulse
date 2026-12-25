@@ -113,6 +113,8 @@ All of these live in `stressConfig`.
 | `rollWindowMin`, `rollAllowanceSigma`, `rollMinStill` | 300 min, 1σ, 30 | version 21; *tunable* (120 / 180 min absorbed long stress) |
 | `foldGateSigma`, `foldGateMinDays` | 2σ, 7 days | version 21 (`stressBase.ts`) |
 | `stillGateConfig.release` | 7 gated days in a row | version 50 (`stressBase.ts`); matches Recovery's `restartAfterRejections`; swept 5 / 7 / 10 (§ Why version 50) |
+| `stepFreeStillMin` | 240 | version 71; *tunable* (§ Why version 71) |
+| `provisionalDays` | 28 counted days | version 69 (§ Why version 69) |
 | `stepsShareMin`, `stepsShortMin` | 0.9, 300 steps | version 64; *tunable* (§ Why version 64) |
 | `earlyCleanConfig` | the first 28 days, 2 robust σ (3 bpm floor) | version 52 (`stressBase.ts`); swept 21 / 28 / 35 days, 2 / 2.5σ, floors 1–3 bpm (§ Why version 52) |
 
@@ -432,8 +434,25 @@ heart rate.
   in the morning from counting.
 - **The whole day is hidden**, because the totals show that steps are missing but not reliably which minutes.
 - **It corrects itself:** the check runs at every recompute, so steps that arrive later bring the score back.
-- **Blind spot:** a day with no daily total can't be checked.
+- **No daily total:** the day couldn't be checked; since version 71 it is (§ Why version 71).
 - The [Energy Bank](energy-bank.md) keeps its value, marked: it leaves stress out and spreads the missing steps over the day.
+
+## Why version 71: no steps and no total
+
+Version 64 compares the minutes with the daily total, so a day with neither still read walking as stress: with all of the owner's
+steps removed, high stress averaged 148 minutes a day. Now, when there is no total (or it is 0), 240 still minutes in a row
+without one step mark the day (`stepFreeStillMin`). Still minutes are worn, awake and outside exercise.
+
+- **The limit:** the longest such run on the owner's 69 good days was 204 minutes. On 11 of the 12 days with a gap it was 309 to 1,006;
+  the twelfth (91) would be missed.
+- It waits for the day's main sleep: before that syncs, a sleeping night looks like hours of sitting still.
+- A day with a daily total is judged exactly as before.
+- Someone who shares no steps with Pulse gets "Steps missing" instead of a wrong Stress score.
+
+## Why version 69: provisional for longer
+
+Starting the owner's history on Nov 15 moved high stress by 35 minutes a day in weeks 1–2, 25 in weeks 3–4 and 17 in weeks 5–6, but the label
+went after 4 days. Stress is now provisional until the baseline has 28 days (`provisionalDays`). The scores are unchanged.
 
 ## Tests
 

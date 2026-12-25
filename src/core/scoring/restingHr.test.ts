@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { minHrMinutes, sessionRestingHR } from "./restingHr";
+import { dailyRestingHr, minHrMinutes, restingFallbackConfig, sessionRestingHR } from "./restingHr";
 import type { HrSample } from "./types";
 
 const hr = (ts: number, bpm: number): HrSample => ({ ts, bpm });
@@ -69,5 +69,14 @@ describe("plan scenarios", () => {
     const start = 0;
     expect(sessionRestingHR(start, 8 * 3600, night(start, 29, () => 55))).toBeNull();
     expect(sessionRestingHR(start, 8 * 3600, night(start, 30, () => 55))).toBe(55);
+  });
+});
+
+describe("dailyRestingHr (SCORING_VERSION 66)", () => {
+  it("takes Google's value, then its last one, then the sleep estimate at its level, then the default", () => {
+    expect(dailyRestingHr(70, 68, 58, 60)).toEqual({ value: 70, source: "daily" });
+    expect(dailyRestingHr(null, 68, 58, 60)).toEqual({ value: 68, source: "carried" });
+    expect(dailyRestingHr(null, null, 58, 60)).toEqual({ value: 58 + restingFallbackConfig.sessionGapBpm, source: "session" });
+    expect(dailyRestingHr(null, null, null, 60)).toEqual({ value: 60, source: "default" });
   });
 });

@@ -181,7 +181,7 @@ const HS_META: Record<string, Omit<HealthspanContributor, "metric" | "target" | 
     unit: "min",
     domain: [0, 150],
     higherIsBetter: true,
-    explanation: "Muscle-strengthening work is linked to lower mortality, with the lowest risk around 40 minutes a week.",
+    explanation: "Muscle-strengthening work is linked to lower mortality, with the lowest risk around 40 minutes a week. It can only take years off: doing none is typical, so it counts as zero.",
     source: "Momma 2022",
   },
   steps: {
@@ -224,6 +224,8 @@ const HS_META: Record<string, Omit<HealthspanContributor, "metric" | "target" | 
 };
 /** Under this many logged strength workouts the term counts less than 75 % (n / (n + 8), version 29): say so. */
 const STRENGTH_FULL_LOGS = 24;
+/** Minutes a week with the lowest risk (Momma 2022): the strength row's target. */
+const STRENGTH_TARGET = 40;
 const HS_ORDER = ["sleepHours", "sri", "zone13", "zone45", "strength", "steps", "vo2max", "restingHr", "leanMass"];
 
 /** Healthspan `/health/healthspan` for the ISO week containing `day` (spec §7.7). Updated weekly. */
@@ -255,7 +257,8 @@ export async function getHealthspan(day: string, ctx: QueryCtx): Promise<Healths
     const meta = HS_META[key];
     const c = contributions.find((x) => x.key === key);
     const display = (v: number) => (key === "sri" ? Math.max(0, v) : key === "leanMass" && h2 ? v * h2 : v);
-    const target = c ? display(c.reference) : 0;
+    // Strength's years count from none (version 68), but the mark to aim for is the curve's best point.
+    const target = key === "strength" ? STRENGTH_TARGET : c ? display(c.reference) : 0;
     // Since scoring version 14 a missing input counts as a typical person of your age (`estimated`), and steps and
     // zones 1–3 count once, the larger shortfall (`overlapped`).
     const measured = c && !c.estimated ? c : undefined;

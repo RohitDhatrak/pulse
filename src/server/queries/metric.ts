@@ -26,6 +26,7 @@ import {
   type QueryCtx,
   todayOf,
   countedFromTs,
+  zoneMin,
 } from "./common";
 import { TREND_METRICS } from "./trends";
 import type { GoodDirection, KeyStat, Metric } from "./types";
@@ -370,8 +371,9 @@ const BUILD: Record<Exclude<SectionKind, "outliers">, (s: SectionCtx, key: Detai
     rows:
       key === "azm"
         ? [
-            stat(s, "zones13", "Light and moderate zones", (r) => r.metrics?.lightModerateMin, "up"),
-            stat(s, "zones45", "Vigorous and peak zones", (r) => r.metrics?.vigorousPeakMin, "up"),
+            // Pulse's own zones, as on Strain: Google's "light" starts at 30 bpm, so it held the whole day, sleep included.
+            stat(s, "zones13", "Heart rate zones 1-3", (r) => zoneMin(r, 0, 3), "up"),
+            stat(s, "zones45", "Heart rate zones 4-5", (r) => zoneMin(r, 3, 5), "up"),
           ]
         : [
             stat(s, "active_minutes", "Active minutes", (r) => r.extra.active_minutes, "up"),

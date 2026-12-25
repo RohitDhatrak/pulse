@@ -62,6 +62,7 @@ export const SCORE_DOCS: ScoreDoc[] = [
         title: "Limits",
         paragraphs: [
           "Recovery needs 7\u00a0nights of HRV before the first score and is Provisional until 14. The other vitals join once each has 4\u00a0nights of baseline. A night Fitbit could not stage has no HRV, so it gets no score rather than a guess, and after more than 14\u00a0nights without HRV the first night back is not scored. After a new device, Settings › Count my data from starts every baseline again on the day you pick, so the old device’s readings don’t blend in. Recovery is an estimate from a wrist sensor: it reads your body, not your plans or how you feel.",
+          "Small day-to-day changes mean little. Heart rate variability shifts from one 5-minute reading to the next, which alone can move Recovery by about 7\u00a0points on a typical night. Several days moving the same way tell you more than one.",
         ],
       },
     ],
@@ -76,8 +77,9 @@ export const SCORE_DOCS: ScoreDoc[] = [
         title: "What goes in",
         rows: [
           { term: "Heart rate", detail: "Every reading from local midnight to midnight, sleep included. Each reading covers the gap to the next one, up to 2\u00a0minutes." },
-          { term: "Resting heart rate", detail: "Fitbit’s daily value from Google, else last night’s sleeping resting heart rate, else 60\u00a0bpm." },
+          { term: "Resting heart rate", detail: "Fitbit’s daily value from Google. On a day without one, the last value from the previous 30\u00a0days; else last night’s lowest sleeping heart rate plus 10\u00a0bpm (it runs about that much lower); else 60\u00a0bpm." },
           { term: "Max heart rate", detail: "The value in Settings; else 208 − 0.7 × your age." },
+          { term: "Steps", detail: "Your steps each minute, to count brisk walking that stays under Zone 1." },
         ],
       },
       {
@@ -86,7 +88,7 @@ export const SCORE_DOCS: ScoreDoc[] = [
           "Each minute earns points by how hard your heart works, as a share of your heart-rate reserve: the gap between your resting and max heart rate.",
         ],
         rows: [
-          { term: "Below 40%", detail: "0\u00a0points a minute" },
+          { term: "Below 40%", detail: "0\u00a0points a minute, or up to half a point while walking briskly: from 80\u00a0steps a minute, in full from 100, and more the closer your heart rate is to 40%" },
           { term: "40-59%", detail: "1\u00a0point a minute" },
           { term: "60-69%", detail: "2\u00a0points a minute" },
           { term: "70-79%", detail: "3\u00a0points a minute" },
@@ -110,7 +112,7 @@ export const SCORE_DOCS: ScoreDoc[] = [
         title: "Limits",
         paragraphs: [
           "Strain needs at least 600 heart-rate readings, or 20 spread over at least 10\u00a0minutes; otherwise the day shows Not enough data. Today’s Strain is a running total until midnight. Each activity also gets its own Strain from the heart rate during it.",
-          "Heart rate misses effort that barely raises it, such as heavy lifting with long rests. The zone chart and Strain use the same five zones on your heart-rate reserve (max minus resting heart rate): Zone 1 starts at resting + 40% of the reserve, then 60, 70, 80 and 90%. Below Zone 1 is not counted as a zone.",
+          "Heart rate misses effort that barely raises it, such as heavy lifting with long rests. The zone chart and Strain use the same five zones on your heart-rate reserve (max minus resting heart rate): Zone 1 starts at resting + 40% of the reserve, then 60, 70, 80 and 90%. Below Zone 1 is not counted as a zone, so a brisk walk there adds Strain but no zone time. On a day when Google has no minute-by-minute steps, that walking is missing from Strain.",
         ],
       },
     ],
@@ -137,7 +139,7 @@ export const SCORE_DOCS: ScoreDoc[] = [
           { term: "Worse than usual", detail: "Down to about 0.35× your typical session." },
         ],
         paragraphs: [
-          "The amount changes smoothly with Recovery, with no jump at the colour edges, and is worked out in heart-rate load before it is shown on the 0 to 21 Strain scale, where the range is about 1 point wide. If your training load is above 1.3, or you have had no session for 5\u00a0days (illness, a holiday), the top of the range is held at your typical session. With a typical session of Strain 11.3 and an average Recovery, the range is 10.8 - 11.8.",
+          "The amount changes smoothly with Recovery, with no jump at the colour edges, and is worked out in heart-rate load before it is shown on the 0 to 21 Strain scale, where the range is about 1 point wide. If your training load is above 1.3, or you have had no session for 5\u00a0days (illness, a holiday), the top of the range is held at your typical session. Some days call for rest instead: when the Health Monitor sees signs of illness, or you logged feeling unwell the day before, the range stops below a training day. If your sessions are light (near the starter), a red Recovery keeps the range at your average day’s Strain, and that hold fades out by a Recovery of 58. On these days Pulse shows only the top (“Up to 6.5”): doing less is fine and counts as on target. With a typical session of Strain 11.3 and an average Recovery, the range is 10.8 - 11.8.",
         ],
       },
       {
@@ -228,6 +230,7 @@ export const SCORE_DOCS: ScoreDoc[] = [
           "Tonight’s need = your sleep need + 3\u00a0minutes for each Strain point today goes above your typical training session (up to 30\u00a0minutes) + 20% of your sleep debt, less today’s nap time; a nap can cancel those extras but never takes the need below your baseline. A rest day or a usual session adds nothing; twice your usual session adds about 5\u00a0minutes.",
           "Sleep debt runs over your last 14\u00a0nights with sleep. Each night, 60% of the debt so far carries over and what the night fell short beyond the first 30\u00a0minutes is added. Extra sleep pays debt off, and up to an hour of it is kept as credit against later short nights, fading the same way. The previous day’s naps count as sleep, and anything under 10\u00a0minutes clears to zero. An hour short every night builds to about 1\u00a0hour 15\u00a0minutes. A night you stayed up through counts as no sleep, when the band shows you awake and moving from midnight to 6 am; a night with no sleep and no data is skipped.",
           "Bedtimes count back from your typical wake time on recent weekday or weekend mornings, to match tomorrow, taken from the mornings like your last one (so a shift worker's plan follows the current shift) and worked out on the 24-hour clock (so waking around midnight works), allowing for your median efficiency (90% until known). A need of 8\u00a0hours, a 07:00 wake and 90% efficiency give a Peak bedtime of 22:07.",
+          "If your wake times vary by an hour or more, the planner also shows the range you usually wake in: the middle 80% of up to 28\u00a0recent nights, counting only the weekday or weekend mornings that match tomorrow. Bedtimes still use the typical time.",
           "Bedtimes never plan on less than 85% efficiency. If you've been awake in bed for much of the night, going to bed even earlier mostly adds more time awake, so the planner assumes 85%: the same 8\u00a0hours at 65% efficiency gives 21:35, not 18:42. Time in bed is also capped for your age, at the most sleep the National Sleep Foundation says may be appropriate: 12\u00a0hours under 14, 11 to age 25, 10 to 64, and 9 from 65. When the cap applies, each band shows the share of your need it actually leaves room for.",
         ],
       },
@@ -264,7 +267,7 @@ export const SCORE_DOCS: ScoreDoc[] = [
           { term: "Sleep consistency", detail: "Reference 81, the median in a large UK study." },
           { term: "Heart rate zones 1-3", detail: "Time at 40-80% of your heart-rate reserve, on days you wore Pulse at least 10\u00a0hours awake. Reference 150\u00a0minutes a week." },
           { term: "Heart rate zones 4-5", detail: "Time at 80% of your heart-rate reserve and above, on the same days. Reference 15\u00a0minutes a week." },
-          { term: "Strength activity", detail: "Logged strength workouts. Reference 40\u00a0minutes a week; more adds nothing. With none logged in 6\u00a0months it doesn’t count either way, and it counts more fully the more workouts you log (a single one counts for little)." },
+          { term: "Strength activity", detail: "Logged strength workouts. It can only take years off: most adults do none, so none counts as zero. The most comes at 40\u00a0minutes a week; more adds nothing. It counts more fully the more workouts you log (a single one counts for little)." },
           { term: "Lean body mass", detail: "Fat-free mass for your height. Needs weight, body fat and height; without them it counts as typical for your age." },
         ],
       },
@@ -328,8 +331,8 @@ export const SCORE_DOCS: ScoreDoc[] = [
       {
         title: "Limits",
         paragraphs: [
-          "Stress is Provisional until 4\u00a0days have set your baseline; until then it uses a fixed spread of 7.65\u00a0bpm and today’s own still level, so 13\u00a0bpm above it reads 2.0. In your first 4\u00a0weeks, days far from your usual still level (a start while ill, say) are left out of the baseline once ordinary days outnumber them. It reads heart rate alone, so standing still, talking, meals or a quick coffee can still raise it for a while; slow, hours-long rises and exercise are filtered out. It is not a measure of how you feel.",
-          "Sometimes Google has a day’s step total but not the steps minute by minute. When more than 10% of them (and at least 300) are missing, walking can’t be told apart from stress, so that day shows Steps missing instead of a score.",
+          "Stress is Provisional until your baseline has 28\u00a0days: before that, the minutes of high stress can be off by half an hour a day. For the first 4\u00a0days it uses a fixed spread of 7.65\u00a0bpm and today’s own still level, so 13\u00a0bpm above it reads 2.0. In your first 4\u00a0weeks, days far from your usual still level (a start while ill, say) are left out of the baseline once ordinary days outnumber them. It reads heart rate alone, so standing still, talking, meals or a quick coffee can still raise it for a while; slow, hours-long rises and exercise are filtered out. It is not a measure of how you feel.",
+          "Sometimes Google has a day’s step total but not the steps minute by minute. When more than 10% of them (and at least 300) are missing, walking can’t be told apart from stress, so that day shows Steps missing instead of a score. When Google has no total either, 4\u00a0hours of sitting still without a single step mean the same.",
         ],
       },
     ],
@@ -345,7 +348,7 @@ export const SCORE_DOCS: ScoreDoc[] = [
         rows: [
           { term: "Recovery’s body signals and Sleep Performance", detail: "Set the starting level when you wake. The body signals are heart rate variability, resting heart rate, breathing and temperature." },
           { term: "Heart-rate load", detail: "Each minute’s heart-rate points, as in Strain." },
-          { term: "Steps", detail: "Everyday walking too gentle for heart-rate points." },
+          { term: "Steps", detail: "Everyday walking below Zone 1, matched to your day’s step total." },
           { term: "Stress", detail: "High-stress minutes drain; calm, still minutes recharge." },
           { term: "Naps", detail: "Recharge." },
         ],
@@ -598,7 +601,7 @@ export const SCORE_DOCS: ScoreDoc[] = [
       {
         title: "Limits",
         paragraphs: [
-          "The forecast starts after 14\u00a0nights of Recovery. Its uncertainty is the spread of your last 14\u00a0scores, at least ±8\u00a0points, so read it as a rough guide. Most of each morning’s Recovery is that night’s own ups and downs, so even a good forecast is typically about 17\u00a0points off. It cannot know tonight’s alcohol, stress or illness, or how you will actually sleep.",
+          "The forecast starts after 14\u00a0nights of Recovery. The range beside it comes from the spread of your last 28\u00a0scores and is set to hold about 8 mornings in 10. It is wide, often ±30\u00a0points, so read the forecast as a rough guide. Most of each morning’s Recovery is that night’s own ups and downs, so even a good forecast is typically about 17\u00a0points off. It cannot know tonight’s alcohol, stress or illness, or how you will actually sleep.",
         ],
       },
     ],

@@ -4,6 +4,7 @@ import type { ReasonCode } from "@/lib/reasons";
 import type { ChargeDriver } from "@/core/scoring/drivers";
 import type { RecoveryForecast } from "@/core/scoring/forecast";
 import type { HrRecoveryResult } from "@/core/scoring/hrRecovery";
+import type { DailyRestingSource } from "@/core/scoring/restingHr";
 import type { NightSummary } from "@/core/scoring/sleep";
 import type { BaselineState } from "@/core/scoring/types";
 import type { Drain } from "@/core/algorithms/energyBank";
@@ -166,8 +167,26 @@ import type { StrainTarget } from "@/core/algorithms/strainTarget";
  * 64: a day whose per-minute steps add up to under 90 % of its daily total (and at least 300 short) has no Stress and
  *     stays out of the stress baseline, and its Energy Bank is marked: it leaves stress out and spreads the missing steps. Missing steps read as
  *     sitting still, so walking scored as stress: 200 high minutes a day instead of 60 on 12 of the owner's 75 days.
+ * 65: brisk walking below zone 1 counts towards Strain: up to half a zone 1 minute, by pace (80 to 100 steps a minute) and
+ *     heart rate. 90 % of the owner's minutes at 100+ steps counted 0, and a day of 9,515 steps had Strain 0.0.
+ * 66: a day without Google's resting HR sets its zones from Google's last value (up to 30 days old), else from the sleep
+ *     estimate plus 10 bpm. The raw estimate, about 12 lower, made Strain read about 40 % higher.
+ * 67: Strain Target asks for rest on a day that calls for it: with a raised illness signal (or a logged illness) the
+ *     range stops below a training day, and for a light user (sessions near the starter) a red Recovery holds it at their
+ *     average day's Strain, fading out up to a normal night. It asked the owner for more than usual on all 13 red days. The row gains `easy`.
+ * 68: Pulse Age's strength counts from none (what most adults do), not 40 min a week, so it only earns years. Lifting for
+ *     some weeks and stopping had scored worse than never logging.
+ * 69: Stress is provisional until its baseline has 28 days (was as soon as it was usable, 4 days).
+ * 70: the Energy Bank's steps are scaled to the day's total. Minute steps keep the larger of band and phone, which are
+ *     slightly out of step, and added up to 17 % more on the owner's days.
+ * 71: with no daily step total, a day's steps are missing after 4 still, worn, awake hours without one step (version 64
+ *     could not judge such a day, and walking read as stress).
+ * 72: the recovery forecast's band aims to hold 8 mornings in 10: 1.5 × the spread of 28 scores that persistence leaves
+ *     open. The SD of 14 scores held 61 %. The forecast itself is unchanged.
+ * 73: the Sleep Planner's row gains `wakeRange`, the middle 80 % of recent wake times for tomorrow's kind of day. The
+ *     typical wake and the bedtimes are unchanged.
  */
-export const SCORING_VERSION = 64;
+export const SCORING_VERSION = 73;
 
 export type PipelineOptions = {
   /** Whose data: every read and write is scoped to this user. */
@@ -195,8 +214,8 @@ export type Stage1Day = {
   /** The day's last step (version 54): how long a live Energy Bank runs on past midnight before a sleep has synced. */
   lastStepTs?: number | null;
   restingHr: number;
-  /** Google's daily resting HR first, then Pulse's sleep-session estimate. */
-  restingHrSource: "daily" | "session" | "default";
+  /** Google's daily resting HR first, then its last one, then Pulse's sleep-session estimate moved to its level (version 66). */
+  restingHrSource: DailyRestingSource;
   maxHr: number;
   /** Effort 0–100, or null with too little HR. */
   effort: number | null;

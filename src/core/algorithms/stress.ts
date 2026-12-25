@@ -64,18 +64,36 @@ export const stressConfig = {
   /** σ in bpm while the personal baseline is not usable: noop's fixed σ (+15 bpm squashes to 2.0). */
   // Puts baseline + 15 bpm at stress 2.0 on our curve (z ≈ 1.96), noop's fixed-σ intent.
   fallbackSigmaBpm: 15 / 1.96,
+  /**
+   * Version 69: Stress stays provisional until its baseline has this many days. It dropped the label once a baseline was
+   * usable (4 days), while starting the owner's history later still moved high stress by 25 to 35 minutes a day.
+   */
+  provisionalDays: 28,
   /** Version 64: a day's minute steps are missing when they sum to under this share of its daily total (*tunable*)… */
   stepsShareMin: 0.9,
   /** …and to at least this many steps less, so a sync still catching up in the morning doesn't count (*tunable*). */
   stepsShortMin: 300,
+  /**
+   * Version 71: with no daily total to compare with, steps are missing after this many still, worn, awake minutes without
+   * one step (*tunable*). The owner's longest on 69 good days was 204; 11 of 12 days with a gap had 309 to 1,006.
+   */
+  stepFreeStillMin: 240,
 };
 
 /**
  * Version 64: whether a day's per-minute steps are incomplete. A missing minute reads as "no steps", so walking would be
- * scored as sitting still with a raised heart rate. False without a daily total: there is nothing to compare with.
+ * scored as sitting still with a raised heart rate. Without a daily total (or with 0) there is nothing to compare with, so
+ * since version 71 a long run of still minutes (`stillHr`: worn, awake, no exercise) without one step decides.
  */
-export function stepsMissing(minuteSteps: (number | null)[], dailyTotal: number | null | undefined): boolean {
-  if (dailyTotal == null) return false;
+export function stepsMissing(minuteSteps: (number | null)[], dailyTotal: number | null | undefined, stillHr: (number | null)[] = []): boolean {
+  if (!dailyTotal) {
+    let run = 0;
+    for (let m = 0; m < stillHr.length; m++) {
+      if (minuteSteps[m]) run = 0;
+      else if (stillHr[m] != null && ++run >= stressConfig.stepFreeStillMin) return true;
+    }
+    return false;
+  }
   const sum = minuteSteps.reduce<number>((a, v) => a + (v ?? 0), 0);
   return sum < stressConfig.stepsShareMin * dailyTotal && dailyTotal - sum >= stressConfig.stepsShortMin;
 }

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { personalizedNeedHours } from "../scoring/sleep";
 import { toStrainScale, trimpToStrain } from "../scoring/strain";
-import { circularMedianMin, inBedCapHours, isWeekendDay, sleepPlan, sleepPlannerConfig, type SleepPlannerInput, type WakeNight } from "./sleepPlanner";
+import { circularMedianMin, inBedCapHours, isWeekendDay, sleepPlan, sleepPlannerConfig, type SleepPlannerInput, type WakeNight, wakeRange } from "./sleepPlanner";
 
 const iso = (d: number) => new Date(Date.UTC(2026, 8, d)).toISOString().slice(0, 10); // September 2026
 /** 14 nights, Sep 17–30: weekdays wake 07:00, weekends 09:00, efficiency 0.9. */
@@ -268,5 +268,41 @@ describe("SCORING_VERSION 24: time in bed is bounded", () => {
     const p = sleepPlan(input(over));
     expect(p.parts).toEqual({ baselineMin: 570, strainMin: 30, debtMin: 60, napMin: 20, napAsleepMin: 20 });
     expect(p.needMin).toBe(640);
+  });
+});
+
+describe("the range you usually wake in (SCORING_VERSION 73)", () => {
+  // Weekdays from Mon 2026-03-02, four weeks.
+  const days = Array.from({ length: 28 }, (_, i) => new Date(Date.UTC(2026, 2, 2 + i)).toISOString().slice(0, 10));
+  const at = (f: (i: number) => number) => days.map((day, i) => ({ day, wakeMin: ((f(i) % 1440) + 1440) % 1440, efficiency: 0.9 }));
+
+  it("a steady sleeper's range is narrow and holds the typical time; an irregular one's is wide", () => {
+    const steady = wakeRange(at((i) => 420 + (i % 3) * 5), false, 425)!;
+    expect(steady.high - steady.low).toBeLessThanOrEqual(10);
+    const loose = wakeRange(at((i) => 420 + ((i * 37) % 120)), false, 470)!;
+    expect(loose.high - loose.low).toBeGreaterThan(80);
+    expect(loose.low).toBeLessThanOrEqual(470);
+    expect(loose.high).toBeGreaterThanOrEqual(470);
+  });
+
+  it("weekend mornings don't widen a weekday's range", () => {
+    const w = at((i) => ([5, 6].includes(i % 7) ? 600 : 420));
+    expect(wakeRange(w, false, 420)).toEqual({ low: 420, high: 420 });
+  });
+
+  it("works across midnight, and gives none for a rotating schedule, few nights or no wake time", () => {
+    const midnight = wakeRange(at((i) => (i % 2 ? 20 : -20)), false, 0)!;
+    expect([midnight.low, midnight.high]).toEqual([-20, 20]);
+    expect(wakeRange(at((i) => (i % 2 ? 400 : 930)), false, 400)).toBeNull();
+    expect(wakeRange(at(() => 420).slice(0, 4), false, 420)).toBeNull();
+    expect(wakeRange(at(() => 420), false, null)).toBeNull();
+  });
+
+  it("changes neither the typical wake nor a bedtime", () => {
+    // The range is computed from the finished wake time; the plan's own tests above pin the rest.
+    const nights = at((i) => 420 + ((i * 37) % 120));
+    const plan = sleepPlan({ baselineNeedHours: 8, todayLoad: null, typicalSession: null, debtMin: 0, napMin: 0, nights, wakeDay: "2026-03-30", age: 30 });
+    expect(plan.plans[0].bedtimeMin).toBeCloseTo(plan.wakeMin! - 480 / 0.9, 6);
+    expect(plan.wakeRange!.low).toBeLessThan(plan.wakeMin!);
   });
 });

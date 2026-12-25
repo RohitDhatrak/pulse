@@ -15,7 +15,7 @@ import { foldDaytimeBaseline, gateStillMedian, noStillGate } from "@/core/scorin
 import type { BaselineState } from "@/core/scoring/types";
 import { bankUntil, energyBank, energyBankConfig } from "@/core/algorithms/energyBank";
 import { fitnessLevel } from "@/core/algorithms/fitnessLevel";
-import { healthMonitor, healthMonitorConfig, type HealthMonitorDay, type VitalKey } from "@/core/algorithms/healthMonitor";
+import { healthMonitor, healthMonitorConfig, illnessRaised, type HealthMonitorDay, type VitalKey } from "@/core/algorithms/healthMonitor";
 import { healthspan, healthspanConfig, STRENGTH_TYPES, type HealthspanDay } from "@/core/algorithms/healthspan";
 import type { OutcomeDay } from "@/core/algorithms/journalImpact";
 import type { ReportDay } from "@/core/algorithms/reports";
@@ -23,7 +23,7 @@ import { sleepPlan } from "@/core/algorithms/sleepPlanner";
 import { nightCovered, sleepRegularityIndex, sriConsistency, sriDisplay } from "@/core/algorithms/sleepRegularity";
 import { strainTarget } from "@/core/algorithms/strainTarget";
 import { hardOrLateWorkout, seenLoad, typicalSession } from "@/core/scoring/load";
-import { stepsMissing, stress } from "@/core/algorithms/stress";
+import { stepsMissing, stress, stressConfig } from "@/core/algorithms/stress";
 import { type Data, r1, round, type Segment, type Session, touching } from "./data";
 import type {
   BaselineSummary,
@@ -430,7 +430,7 @@ export function scoreTrainingLoad(data: Data, f: Fold, d: Day, rec: RecoveryRow)
 
 // ── Strain Target: prior days' load (TRIMP) and Recovery, and the ratio through yesterday ──
 
-export function scoreStrainTarget(f: Fold, rec: RecoveryRow, tl: TrainingLoadRow): StrainTargetRow {
+export function scoreStrainTarget(f: Fold, rec: RecoveryRow, tl: TrainingLoadRow, hm: HealthMonitorRow): StrainTargetRow {
   if (rec.value == null) return { reason: rec.reason!, ...(rec.nightsLeft !== undefined && { nightsLeft: rec.nightsLeft }) };
   // scoreRecovery and scoreTrainingLoad have already added today's row; the target uses the days before it.
   const t = strainTarget({
@@ -438,6 +438,8 @@ export function scoreStrainTarget(f: Fold, rec: RecoveryRow, tl: TrainingLoadRow
     priorRecovery: f.recoveries.slice(0, -1),
     recovery: rec.value,
     acwr: tl.acwr,
+    // The Health Monitor already says to take it easy (version 67).
+    unwell: hm.reason === null && (hm.illness.level === "alreadyUnwell" || illnessRaised(hm.illness)),
   });
   return t ? { reason: null, ...t } : { reason: "calibrating" };
 }
@@ -510,7 +512,8 @@ export function scoreStress(f: Fold, d: Day, inputs: Inputs, rec: RecoveryRow) {
   const baseline = foldDaytimeBaseline(f.stillMedians);
   // Without its minute steps a day's walking looks like sitting still, so none of its minutes is scored or folded
   // (version 64). Not worn is its own reason.
-  const missing = !!d.s1.hrCount && stepsMissing(inputs.stepSeries.get(d.day) ?? [], d.dm?.steps);
+  // Until last night's sleep syncs, its minutes look still, awake and step-free, so the long-run rule (version 71) waits for it.
+  const missing = !!d.s1.hrCount && stepsMissing(inputs.stepSeries.get(d.day) ?? [], d.dm?.steps, d.main ? inputs.stillHr.get(d.day) : []);
   const still = missing ? [] : (inputs.stillHr.get(d.day) ?? []);
   const st = stress({
     start,
@@ -528,7 +531,7 @@ export function scoreStress(f: Fold, d: Day, inputs: Inputs, rec: RecoveryRow) {
   f.stillGate = g.gate;
   const last = st.minutes.findLastIndex((v) => v != null);
   const row: StressRow = {
-    provisional: st.provisional,
+    provisional: st.provisional || baseline.nValid < stressConfig.provisionalDays,
     average: st.average,
     lowMin: st.lowMin,
     mediumMin: st.mediumMin,

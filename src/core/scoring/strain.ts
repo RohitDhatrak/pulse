@@ -37,6 +37,22 @@ export const edwardsZones: readonly [number, number][] = [
   [40.0, 1],
 ];
 
+/**
+ * Walking below zone 1 (SCORING_VERSION 65): a brisk walk is moderate activity by its pace (100 steps a minute is about 3
+ * METs), but on the owner's days 90 % of such minutes stayed under 40 % of reserve and counted 0. A minute earns at most
+ * `maxWeight`, less for a slower pace (nothing at `slowSteps`, all of it from `briskSteps`) and for a heart rate further
+ * under zone 1, so there is no step in either and steps counted while sitting (a car, a pram) earn next to nothing.
+ */
+export const walkConfig = { slowSteps: 80, briskSteps: 100, maxWeight: 0.5 };
+
+/** A walking minute's Edwards weight, 0–`maxWeight`, from its steps and unclamped %HRR; 0 from zone 1 up. */
+export function walkWeight(stepsPerMin: number, pct: number): number {
+  const { slowSteps, briskSteps, maxWeight } = walkConfig;
+  const zone1 = edwardsZones[edwardsZones.length - 1][0];
+  if (!(stepsPerMin > slowSteps) || pct <= 0 || pct >= zone1) return 0;
+  return maxWeight * Math.min(1, (stepsPerMin - slowSteps) / (briskSteps - slowSteps)) * (pct / zone1);
+}
+
 export type StrainMethod = "edwards" | "banister";
 
 /** the reference app 0–21 → Effort 0–100 (pre-divided ratio, as noop does for bit parity). */
@@ -131,6 +147,13 @@ export function edwardsTRIMP(hr: HrSample[], restingHR: number, hrReserve: numbe
   return acc;
 }
 
+/** Load from walking below zone 1 (walkWeight), in the same zone-minutes. `stepsAt` gives a moment's steps per minute. */
+export function walkTRIMP(hr: HrSample[], restingHR: number, hrReserve: number, durations: number[], stepsAt: (ts: number) => number): number {
+  let acc = 0.0;
+  for (let i = 0; i < hr.length; i++) acc += walkWeight(stepsAt(hr[i].ts), ((hr[i].bpm - restingHR) / hrReserve) * 100.0) * durations[i];
+  return acc;
+}
+
 /** Credited minutes per Edwards zone: [0] is below zone 1, [1..5] are zones 1–5. Needs hrReserve > 0. */
 export function zoneMinutes(hr: HrSample[], restingHR: number, hrReserve: number, durations: number[]): number[] {
   const out = [0, 0, 0, 0, 0, 0];
@@ -183,13 +206,15 @@ export function strain(
   method: StrainMethod = "edwards",
   sex = "male",
   denominator: number | null = null,
+  stepsAt?: (ts: number) => number,
 ): number | null {
-  return strainDetail(hr, maxHR, restingHR, method, sex, denominator)?.effort ?? null;
+  return strainDetail(hr, maxHR, restingHR, method, sex, denominator, stepsAt)?.effort ?? null;
 }
 
 /**
  * strain() plus the linear load behind it: `trimp` is the TRIMP that `effort` is the log map of (Edwards
- * zone-minutes, or Banister above its floor). Training load sums and averages `trimp`, never `effort`.
+ * zone-minutes, or Banister above its floor). Training load sums and averages `trimp`, never `effort`. With `stepsAt`,
+ * Edwards also counts walking below zone 1 (version 65).
  */
 export function strainDetail(
   hr: HrSample[],
@@ -198,6 +223,7 @@ export function strainDetail(
   method: StrainMethod = "edwards",
   sex = "male",
   denominator: number | null = null,
+  stepsAt?: (ts: number) => number,
 ): { effort: number; trimp: number } | null {
   const resolvedDenominator = denominator ?? logMapDenominator(method, sex);
   const effMax = maxHR ?? defaultMaxHR();
@@ -219,6 +245,6 @@ export function strainDetail(
   const trimp =
     method === "banister"
       ? banisterTRIMP(hr, restingHR, hrReserve, durations, banisterB(sex), banisterBaselineRatePerMinute(banisterB(sex)))
-      : edwardsTRIMP(hr, restingHR, hrReserve, durations);
+      : edwardsTRIMP(hr, restingHR, hrReserve, durations) + (stepsAt ? walkTRIMP(hr, restingHR, hrReserve, durations, stepsAt) : 0);
   return { effort: trimpToStrain(trimp, resolvedDenominator), trimp };
 }

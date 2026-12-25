@@ -4,7 +4,7 @@
 // low at 2 points below it (or its 2.5σ range, if narrower) or below a 92 % safety floor. The old fixed 95 % floor
 // flagged most ordinary nights for anyone whose healthy nightly average is 94–96 %.
 import { foldHistory, hrvCfg, isUsable, respCfg, restingHRCfg, skinTempCfg, zSigma } from "../scoring/baselines";
-import { illnessFromDays, type IllnessContext, type IllnessDay, type IllnessResult } from "../scoring/illness";
+import { illnessFromDays, minCorroboratingSignals, raiseThreshold, type IllnessContext, type IllnessDay, type IllnessResult } from "../scoring/illness";
 import type { MetricCfg } from "../scoring/types";
 
 export const healthMonitorConfig = {
@@ -70,6 +70,10 @@ export interface HealthMonitorResult {
   flagged: number;
   illness: IllnessResult & { baselineTrusted: boolean };
 }
+
+/** The illness flag: raised, or a logged illness that the numbers agree with. */
+export const illnessRaised = (i: Pick<IllnessResult, "level" | "score" | "signalCount">) =>
+  i.level === "raised" || (i.level === "alreadyUnwell" && i.score >= raiseThreshold && i.signalCount >= minCorroboratingSignals);
 
 const vitals: [VitalKey, (d: HealthMonitorDay) => number | null | undefined, MetricCfg][] = [
   ["restingHr", (d) => d.rhr, restingHRCfg],

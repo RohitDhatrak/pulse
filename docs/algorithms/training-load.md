@@ -403,6 +403,9 @@ are unchanged. On the demo user, days ramping down went from 62 to 47 and in the
 fast (5) and spiking (18) did not move. The owner's load is still light on every day.
 See [strain-target](strain-target.md) § Why version 59.
 
+*Version 65* adds brisk walking below zone 1 to TRIMP (strain-target.md § Why version 65): +3 a day on average for the owner, +10 for the
+demo user, whose ratio stays the same on average (0.97). `acwrChronicFloor` and `minSeenLoad` are unchanged.
+
 ## Constants
 
 | Constant | Value | Kind |

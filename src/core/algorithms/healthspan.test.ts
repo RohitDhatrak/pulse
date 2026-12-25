@@ -83,7 +83,7 @@ describe("the reference: a person who meets health guidelines (SCORING_VERSION 1
       sri: 81,
       zone13: 150,
       zone45: 15,
-      strength: 40,
+      strength: 0, // none, what most adults do (version 68; was 40, the curve's best point)
       leanMass: 18.9,
     });
     const f = referenceProfile(35, "female");
@@ -139,11 +139,12 @@ describe("each input", () => {
 
   it("strength is flat from 40 min/week: 2 h a week no longer scores like none (version 18: J-shape)", () => {
     const at = (m: number) => term(run(series(180, () => ({ strengthMin: m / 7 }))), "strength").years;
-    expect(at(40)).toBeCloseTo(0, 10);
-    for (const m of [60, 120, 140, 300]) expect(at(m)).toBeCloseTo(0, 10);
+    expect(at(40)).toBeLessThan(-1.4);
+    for (const m of [60, 120, 140, 300]) expect(at(m)).toBeCloseTo(at(40), 10);
     // Every day has minutes, so 180 logs: weighted 180 / (180 + 8) since version 29.
     expect(at(20)).toBeCloseTo(yearsAt("strength", 20) * (180 / 188), 10);
-    expect(at(20)).toBeGreaterThan(0);
+    expect(at(20)).toBeLessThan(0);
+    expect(at(20)).toBeGreaterThan(at(40));
   });
 
   it("sleep: no long-sleep penalty; short sleep unchanged", () => {
@@ -357,19 +358,19 @@ describe("strength is unknown until a workout is logged (SCORING_VERSION 19)", (
     const r = run(days);
     expect(term(r, "strength").unlogged).toBeUndefined();
     expect(term(r, "strength").strengthLogs).toBe(1);
-    // Version 28 counted it in full: over 1 year for one logged session.
     const unweighted = withPrior(0, () => term(run(days), "strength").years);
-    expect(unweighted).toBeGreaterThan(1);
     expect(term(r, "strength").years).toBeCloseTo(unweighted / 9, 10);
-    expect(term(r, "strength").years).toBeLessThan(0.2);
+    // It earned nothing worth showing, and it costs nothing (0.18 years older before version 68).
+    expect(term(r, "strength").years).toBeLessThanOrEqual(0);
+    expect(term(r, "strength").years).toBeGreaterThan(-0.05);
   });
 
-  it("days before the first logged workout are unknown: starting to log doesn't count the months before against you", () => {
+  it("days before the first logged workout are unknown: starting to log doesn't water down the new habit", () => {
     // 150 days with no strength logged, then 40 min/week (two 20-minute sessions) for the last 30 days.
     const r = run(series(180, (ago) => ({ strengthMin: ago < 30 && ago % 7 < 2 ? 20 : 0 })));
-    // Only the last 30 days count: 40 min/week, the reference, 0 years. Counting the 150 earlier days as 0 would add
-    // most of the 1.6-year no-strength penalty.
-    expect(term(r, "strength").years).toBeCloseTo(0, 1);
+    // Only the last 30 days count: 40 min/week from 10 logs, 10 / 18 of the full term. With the 150 earlier days as 0
+    // it would be a fifth of that.
+    expect(term(r, "strength").years).toBeLessThan(yearsAt("strength", 40) * (10 / 18) * 0.85);
     expect(term(r, "strength").unlogged).toBeUndefined();
   });
 
@@ -714,13 +715,13 @@ describe("strength counts in proportion to how much is logged (SCORING_VERSION 2
     const r = run(days);
     expect(strength(r).strengthLogs).toBe(26);
     expect(r.strengthLogs).toBe(26);
-    expect(strength(r).years).toBeGreaterThan(0.4);
+    expect(strength(r).years).toBeLessThan(-0.4);
     expect(strength(r).years).toBeCloseTo(withPrior(0, () => strength(run(days)).years) * (26 / 34), 10);
   });
 
-  it("a regular 60 min/week lifter and someone who never logs are unchanged at 0 years", () => {
+  it("a regular 60 min/week lifter earns over a year; someone who never logs stays at 0", () => {
     const regular = run(series(180, (ago) => ({ strengthMin: ago % 7 < 2 ? 30 : 0 })));
-    expect(strength(regular).years).toBeCloseTo(0, 10);
+    expect(strength(regular).years).toBeLessThan(-1.2);
     const never = run(series(180, () => ({ strengthMin: 0 })));
     expect(strength(never)).toMatchObject({ unlogged: true, years: 0 });
     expect(strength(never).strengthLogs).toBeUndefined();
@@ -741,25 +742,38 @@ describe("strength counts in proportion to how much is logged (SCORING_VERSION 2
   it("one 45-minute log: under 0.2 years, and leaving the window 180 days later moves Pulse Age under 0.2 (version 28: 1.6)", () => {
     const one = (i: number) => (i === 150 ? 45 : 0);
     const now = timeline(one);
-    expect(Math.max(...now.map((x) => x.strength))).toBeLessThan(0.2);
+    expect(Math.min(...now.map((x) => x.strength))).toBeGreaterThan(-0.2);
     expect(maxMove(now)).toBeLessThan(0.2);
-    expect(withPrior(0, () => maxMove(timeline(one)))).toBeGreaterThan(1.4);
+    expect(withPrior(0, () => maxMove(timeline(one)))).toBeGreaterThan(0.25);
   });
 
-  it("a monthly logger: at most 0.6 years (version 28: 1.2); a low weekly logger still shows at least 0.5", () => {
-    expect(timeline((i) => (i % 30 === 5 ? 45 : 0)).at(-1)!.strength).toBeLessThanOrEqual(0.6);
-    expect(timeline((i) => (i % 7 === 1 ? 20 : 0)).at(-1)!.strength).toBeGreaterThanOrEqual(0.5);
+  it("earns in step with the habit: monthly < 20 min a week < 60 min a week", () => {
+    const end = (str: (i: number) => number) => timeline(str).at(-1)!.strength;
+    const [monthly, low, regular] = [end((i) => (i % 30 === 5 ? 45 : 0)), end((i) => (i % 7 === 1 ? 20 : 0)), end((i) => ([1, 4].includes(i % 7) ? 30 : 0))];
+    expect(monthly).toBeGreaterThan(-0.3);
+    expect(low).toBeLessThan(monthly - 0.2);
+    expect(regular).toBeLessThan(low - 0.3);
   });
 
-  it("stopping lifting still shows: the penalty rises after the last session", () => {
-    const t = timeline((i) => (i < 300 && [1, 4].includes(i % 7) ? 30 : 0));
-    expect(t[150 - 150].strength).toBeCloseTo(0, 6); // day 150, still lifting
-    expect(t[330 - 150].strength).toBeGreaterThan(0.1);
-    expect(t[419 - 150].strength).toBeGreaterThan(t[330 - 150].strength + 0.3);
+  it("stopping lifting fades back towards never having logged, and never past it (version 68)", () => {
+    const t = timeline((i) => (i < 300 && [1, 4].includes(i % 7) ? 30 : 0)).map((x) => x.strength);
+    expect(t[0]).toBeLessThan(-1); // day 150, still lifting
+    expect(t[330 - 150]).toBeGreaterThan(t[299 - 150] + 0.1);
+    expect(t[419 - 150]).toBeGreaterThan(t[330 - 150] + 0.3);
+    expect(Math.max(...t)).toBeLessThanOrEqual(0);
   });
 
-  it("starting a regular habit costs nothing", () => {
-    for (const x of timeline((i) => (i >= 390 && [1, 4].includes(i % 7) ? 30 : 0))) expect(x.strength).toBeCloseTo(0, 6);
+  it("no pattern of logging is worse than never logging (version 67: 7 weekly sessions, then none, +0.55 years)", () => {
+    let x = 7;
+    const rnd = () => ((x = (x * 1103515245 + 12345) % 2147483648), x / 2147483648);
+    const patterns: ((ago: number) => number)[] = [(ago) => (ago > 130 && ago % 7 === 0 ? 45 : 0), (ago) => (ago === 179 ? 5 : 0), (ago) => (ago === 0 ? 200 : 0)];
+    for (let k = 0; k < 60; k++) {
+      const [p, min, from, to] = [rnd() * 0.6, rnd() * 90, rnd() * 180, rnd() * 180];
+      const on = Array.from({ length: 180 }, () => rnd() < p);
+      patterns.push((ago) => (on[ago] && ago >= Math.min(from, to) && ago <= Math.max(from, to) ? min : 0));
+    }
+    const never = run(series(180, () => ({ strengthMin: 0 }))).deltaYears;
+    for (const str of patterns) expect(run(series(180, (ago) => ({ strengthMin: str(ago) }))).deltaYears).toBeLessThanOrEqual(never + 1e-9);
   });
 });
 
@@ -787,6 +801,6 @@ describe("strength from the logs, whatever the wear (SCORING_VERSION 56)", () =>
     }
     // The v55 input (an unworn day without a log is null, a logged one always counts) inflates it.
     expect(strength(lifter(weekly, 0.5, null)).value).toBeGreaterThan(weekly * 1.5);
-    expect(strength(lifter(weekly, 0.5, null)).years).toBeLessThan(full.years);
+    expect(strength(lifter(weekly, 0.5, null)).years).toBeLessThanOrEqual(full.years);
   });
 });

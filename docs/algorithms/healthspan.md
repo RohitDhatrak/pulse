@@ -169,7 +169,7 @@ The reference profile maps to Pulse Age = chronological age.
 | SRI | **81.0** | 86.3 (UK Biobank 75th percentile) | Windred 2024's median |
 | Zones 1–3 | **150 min/week** | 150 | WHO's 150 min of moderate activity, counted from 40% of reserve (version 59; 100, from 50%, in versions 19–58) |
 | Zones 4–5 | **15 min/week** | 75 | Ahmadi 2022: 15–20 min/week of vigorous activity is the smallest dose with lower mortality. The old 75 asked for *both* WHO options (150 moderate and 75 vigorous) |
-| Strength | 40 min/week | 40 | Momma 2022 nadir; WHO: 2+ days a week |
+| Strength | **0** (version 68; 40 before) | 40 | Bennie 2018: 57.8 % of US adults do none (§ Why version 68) |
 | Lean mass (FFMI) | men 18.9, women 15.4 | the same | Schutz 2002 medians |
 
 **Steps can now earn.** The reference (8,000) is below the cap (10,000), so 10,000 a day is worth about −0.9 years.
@@ -296,6 +296,19 @@ values:
 - the 0.75 overlap shrink;
 - the 8-year doubling;
 - missing = typical.
+
+## Why version 68: strength could only add years
+
+**The problem.** The reference (40 min a week) was the best point on the curve, so strength was never worth anything, and "not logged"
+(0 years) beat any habit under it. The owner's 14 logged sessions added 0.33 years; seven weekly sessions and then none added
+0.55 compared with never logging.
+
+**The fix.** The reference is no strength work, what most adults do (57.8 % of 397,423, Bennie 2018), which is also what "not logged"
+stands for. The curve, the 7-day windows and the n / (n + 8) weight are unchanged. A weekly habit now earns about a year, stopping
+fades back to 0, and no pattern of logging scores worse than never logging (a test tries 63).
+
+**It is a bonus on top of the guidelines profile:** someone who meets every guideline and lifts reads up to about 1.4 years younger. Pulse Age moves
+by −0.8 years on the owner's data and −0.9 on the demo's. Pace of Aging is unchanged on both.
 
 ## Why version 62: Pace was mostly ordinary variation
 
@@ -578,6 +591,7 @@ All examples are for a man of 35 at 1.80 m. His reference: VO2max 42.4, resting 
 - Windred DP, et al. Sleep regularity is a stronger predictor of mortality risk than sleep duration: a prospective cohort study. *Sleep* 2024;47(1):zsad253. doi:10.1093/sleep/zsad253 (Tables 1–2)
 - Ekelund U, et al. Dose-response associations between accelerometry measured physical activity and sedentary time and all cause mortality: systematic review and harmonised meta-analysis. *BMJ* 2019;366:l4570. doi:10.1136/bmj.l4570 (Supplementary Tables 3 and 5)
 - Lee DH, et al. Long-term leisure-time physical activity intensity and all-cause and cause-specific mortality: a prospective cohort of US adults. *Circulation* 2022;146(7):523–534. doi:10.1161/CIRCULATIONAHA.121.058162 (abstract figures)
+- Bennie JA, et al. Muscle-strengthening exercise among 397,423 U.S. adults: prevalence, correlates, and associations with health conditions. *Am J Prev Med* 2018;55(6):864–874.
 - Momma H, et al. Muscle-strengthening activities are associated with lower risk and mortality in major non-communicable diseases: a systematic review and meta-analysis of cohort studies. *Br J Sports Med* 2022;56(13):755–763. doi:10.1136/bjsports-2021-105061
 - Sedlmeier AM, et al. Relation of body fat mass and fat-free mass to total mortality: results from 7 prospective cohort studies. *Am J Clin Nutr* 2021;113(3):639–646. doi:10.1093/ajcn/nqaa339
 - Schutz Y, Kyle UUG, Pichard C. Fat-free mass index and fat mass index percentiles in Caucasians aged 18–98 y. *Int J Obes* 2002;26(7):953–960. doi:10.1038/sj.ijo.0802037

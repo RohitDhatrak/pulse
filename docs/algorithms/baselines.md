@@ -221,7 +221,7 @@ version 35 there's a better stand-in: Fitbit's sleeping HR (non-REM, 60–66 on 
   used the sleeping HR.
 - The Recovery contributor shows the value Recovery scored (missing when the term was left out), not the estimate.
 
-The session estimate stays Strain's fallback for heart-rate zones (`stage1.ts`), and a display fallback in the Home
+The session estimate stays Strain's last fallback for heart-rate zones (since version 66 after Google's last value, and raised by 10 bpm; `stage1.ts`), and a display fallback in the Home
 dashboard, Trends and the Monitor's 6-month chart. Those charts can still show it on a rare day without Google's value:
 a known seam, display only.
 

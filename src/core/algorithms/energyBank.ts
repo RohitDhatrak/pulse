@@ -13,6 +13,8 @@ export const energyBankConfig = {
   k0: 0.025,
   /** Drain per step in a minute below zone 1 (*tunable*): everyday walking costs energy its heart rate doesn't show. */
   kStep: 0.0015,
+  /** The most a day's minute steps are scaled down to match its daily total (version 70). */
+  minStepScale: 0.7,
   /** Drain per minute per Edwards zone weight, 1–5 (*tunable*). */
   k1: 0.12,
   /** Drain per minute at stress ≥ stressConfig.highFrom (*tunable*). */
@@ -53,6 +55,18 @@ export function bankUntil(a: {
   const n = a.next;
   if (!a.live || n?.lastHrTs == null || n.lastStepTs == null) return today;
   return Math.max(today, Math.min(n.lastHrTs + 60, n.lastStepTs + energyBankConfig.awakeAfterStepMin * 60, cap));
+}
+
+/**
+ * A day's minute steps scaled down to its daily total (version 70). The minutes keep the larger of band and phone, which
+ * are slightly out of step, so they add up to more: 17 % on the owner's days, 35 % at most. Never scaled up (missing steps
+ * are `unplacedSteps`), and by at most `minStepScale`: beyond that the total is still catching up with the minutes.
+ */
+export function stepsToTotal(steps: (number | null)[], total: number | null | undefined): (number | null)[] {
+  const sum = steps.reduce<number>((a, v) => a + (v ?? 0), 0);
+  if (total == null || sum <= total) return steps;
+  const k = Math.max(energyBankConfig.minStepScale, total / sum);
+  return steps.map((v) => (v == null ? null : v * k));
 }
 
 /** Edwards zone weight (0–5) of each minute's mean HR, or null without HR. */

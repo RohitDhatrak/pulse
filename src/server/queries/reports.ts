@@ -82,7 +82,7 @@ export async function getReport(period: string, ctx: QueryCtx): Promise<ReportVM
     if (t?.reason === null && row.s1?.effort != null && row.day !== today) {
       withTarget++;
       const s = toStrain(row.s1.effort);
-      if (s >= t.low && s <= t.high) inTarget++;
+      if ((t.easy || s >= t.low) && s <= t.high) inTarget++; // a rest day has no low end
     }
   }
   const tb = r.trainingBalance ? BALANCE[r.trainingBalance.status as keyof typeof BALANCE] : null;

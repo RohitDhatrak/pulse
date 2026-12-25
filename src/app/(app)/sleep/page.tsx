@@ -169,6 +169,11 @@ function Planner({ vm, timeZone }: { vm: SleepVM; timeZone: string }) {
       <p className={CAPTION}>
         Need tonight: <span className="font-numeric tabular-nums">{hmm(plan.needMin)}</span>
       </p>
+      {plan.wakeRange && (
+        <p className={CAPTION}>
+          You usually wake between {clock(plan.wakeRange.from, timeZone)} and {clock(plan.wakeRange.to, timeZone)}. For another wake time, move your bedtime by the same amount.
+        </p>
+      )}
       {plan.notes.map((n) => (
         <p key={n} className={CAPTION}>
           {n}

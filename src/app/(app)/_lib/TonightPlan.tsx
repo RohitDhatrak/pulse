@@ -58,6 +58,11 @@ export function TonightPlan({ plan, timeZone }: { plan: SleepPlanVM; timeZone: s
       </ToggleGroup>
       <p className="text-xs leading-4 font-medium text-muted-foreground">
         Need tonight: <span className="font-numeric tabular-nums">{hmm(plan.needMin)}</span>
+        {plan.wakeRange && (
+          <span className="mt-1 block">
+            You usually wake between {clock(plan.wakeRange.from, timeZone)} and {clock(plan.wakeRange.to, timeZone)}.
+          </span>
+        )}
       </p>
     </div>
   )

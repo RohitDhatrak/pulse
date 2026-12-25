@@ -139,6 +139,13 @@ The days below 15 are the training block (two sessions or long rides), the short
    - E₀ = **69.9**, and it ends at **39.1**.
    - Top drains: Ride 13.9, Activity 1.7.
 
+## Why version 70: minute steps added up to too much
+
+Each minute keeps the larger of band and phone, which are slightly out of step, so the minutes add up to 17 % more than Google's total on the
+owner's days (8 to 35 %). `stepsToTotal` scales them down to the total, but never below 0.7 of the minutes (`minStepScale`), since early in the day the total can lag.
+The owner's bank ends 0.9 points higher on average, 2.7 at most. Strain reads the unscaled minutes: a pace is true whichever device
+measured it.
+
 ## Why version 61: the bank mostly counted hours
 
 **The problem.** On the owner's data, being awake cost 39 points a day, stress 7 and heart-rate load 1. The end of the day

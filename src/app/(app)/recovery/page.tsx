@@ -51,6 +51,7 @@ export default async function RecoveryPage({ searchParams }: PageProps<"/recover
       primary={
         <SectionShell variant="card" title={weekly ? "Weekly trends" : "Recovery trend"} level={2}>
           <TrendChart label="Recovery" unit="%" format="int" colorBy="band" direction="up" {...trend} />
+          {!weekly && <p className={LEGEND}>A change of up to about 7 points from one day to the next can be measurement noise. Look at the direction over several days.</p>}
         </SectionShell>
       }
       secondary={[
@@ -110,7 +111,9 @@ function Forecast({ vm }: { vm: RecoveryVM }) {
     // Laptop: a centred stack, the card's one figure, in a card stretched to What shaped it (SYM7).
     <div className="flex items-center gap-4 xl:flex-col xl:gap-3 xl:text-center">
       <ScoreDial variant="stat" size="sm" value={f.value.value} max={100} color={BAND_COLOR[f.value.band]} unit="%" label="Tomorrow" extraTags={["estimate"]} />
-      <p className={`${CAPTION} min-w-0 text-pretty xl:max-w-[32ch]`}>Estimate. Based on today’s Recovery and strain, your usual level and your recent sleep.</p>
+      <p className={`${CAPTION} min-w-0 text-pretty xl:max-w-[32ch]`}>
+        Likely between {Math.round(f.value.low)}% and {Math.round(f.value.high)}%: about 8 mornings in 10 land in that range. Based on today’s Recovery and strain, your usual level and your recent sleep.
+      </p>
     </div>
   )
 }

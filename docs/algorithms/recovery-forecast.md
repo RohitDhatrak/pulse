@@ -30,7 +30,8 @@ guide, not a model of your physiology.
   logistic at weight 0.15, the same centre (`personalSleepCentre`) and scale Recovery uses. A run of poor nights takes
   points off (3 nights 12 points under your usual: about −3 at a 58 forecast); a usual run is 0. It needs 3 nights.
   Sleep debt and naps don't enter it.
-- **band:** max(the SD of the last 14 scores, 8). Add 6 with fewer than 10 scores.
+- **band** (*version 72*): max(1.5 × √(1 − φ̂²) × s, 8), with s² = (n × SD² + 10 × 22²) / (n + 10) over the last n ≤ 28 scores. Add 6
+  with fewer than 10 scores. It is meant to hold about 8 mornings in 10. The Recovery page shows it as "Likely between X% and Y%".
 - **confidence:** "solid" with 10+ scores and 7+ nights of Sleep Performance; otherwise "building".
 
 **In the pipeline** (`forecastOf`, `scores.ts`) no forecast is made before **14 scored days**, a stricter gate than the
@@ -41,6 +42,21 @@ and `sleepAdj`.
 **The floor.** Most of each morning's Recovery is that night's own noise, so no forecast gets far below about 17
 points of mean error. The aim is to stop being worse than trivial guesses, and to stop being wrong in a fixed direction
 around illness and sleep.
+
+## Why version 72: the band held 6 mornings in 10 (audit R8)
+
+The band was the SD of the last 14 scores: one SD holds 68 % at best, a short window underrates the spread, and the level it is centred on is itself
+an estimate. It was also never shown, only described.
+
+| | v71 | 1.35 | 1.45 | **1.5** | 1.55 |
+|---|---|---|---|---|---|
+| Owner, 54 forecasts | 61 % | 72 % | 74 % | **78 %** (±31) | 81 % |
+| Demo user, 154 forecasts | 63 % | 79 % | 80 % | **82 %** (±31) | 85 % |
+
+- √(1 − φ̂²): what persistence explains is not uncertainty. Without it, slow-moving people's band held 94 %.
+- 22 is a typical SD of Recovery; it steadies the first weeks.
+- `forecast.band.test.ts` checks 74 to 92 % on six kinds of simulated people. The forecast itself is unchanged: about 17 to 20 points of
+  error is the floor, so the honest fix is a true range, not a better guess.
 
 ## Why version 38: a trend that pushed the wrong way, and a sleep term fed the plan (audit R7, R9)
 

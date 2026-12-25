@@ -268,6 +268,10 @@ export function vitalReason(row: DayRow | undefined, isToday: boolean, hrv = fal
   return hrv ? "no_hrv_last_night" : "no_data";
 }
 
+/** Minutes in zones from..to-1 (0-based): the same zones as the zone chart and Pulse Age. Null on a day without heart rate. */
+export const zoneMin = (r: DayRow | undefined, from: number, to: number) =>
+  r?.s1 && r.s1.hrCount > 0 ? r.s1.zoneSeconds.slice(from, to).reduce((a, b) => a + b, 0) / 60 : null;
+
 /** A value metric when finite, else the given reason. */
 export const maybe = (v: number | null | undefined, reason: ReasonCode, provisional = false, tags: MetricTag[] = []): Metric<number> =>
   finite(v) ? ok(v, provisional, tags) : none(reason);
@@ -411,6 +415,9 @@ const formatHm = (min: number) => {
   return m >= 60 ? `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ""}` : `${m} min`;
 };
 
+/** A range narrower than this reads as one time. */
+const WAKE_RANGE_SHOWN_MIN = 60;
+
 export function planVM(ctx: QueryCtx, row: DayRow | undefined, isToday: boolean): Metric<SleepPlanVM> {
   const p = row?.sleepPlanner;
   if (!p) return none(isToday ? "awaiting_sleep_sync" : "no_data");
@@ -423,6 +430,10 @@ export function planVM(ctx: QueryCtx, row: DayRow | undefined, isToday: boolean)
     needMin: p.needMin,
     parts: p.parts,
     wakeAt: ms(wakeAt),
+    wakeRange:
+      p.wakeRange && p.wakeRange.high - p.wakeRange.low >= WAKE_RANGE_SHOWN_MIN
+        ? { from: ms(wakeAt + Math.round((p.wakeRange.low - wakeMin) * 60)), to: ms(wakeAt + Math.round((p.wakeRange.high - wakeMin) * 60)) }
+        : null,
     weekend: p.weekend,
     plans: p.plans.map((x, i) => ({
       key: PLAN_LABELS[i][0],

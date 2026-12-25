@@ -4,7 +4,7 @@ import { type Db, row, rows, sql } from "../db";
 import { ctxFor, dayAt, seeded, USER } from "../testing";
 import { getActivity } from "./activity";
 import { activityItem, distanceOf, type ExerciseRow } from "./common";
-import { getStrain, STRAIN_EXTRAS } from "./strain";
+import { coach, getStrain, STRAIN_EXTRAS } from "./strain";
 
 let db: Db;
 beforeAll(async () => {
@@ -111,5 +111,20 @@ describe("getStrain's target (SCORING_VERSION 48)", () => {
     // A row stored before version 48 has no `starter`: still its own coldStart.
     await db.execute(sql`update daily_scores set strain_target = strain_target - 'starter' where user_id = ${USER} and day = ${day}`);
     expect((await getStrain(day, ctxFor(db))).target.value!.estimate).toBe(false);
+  });
+});
+
+describe("a rest day's target is a ceiling (audit 2026-12-24, issue 3)", () => {
+  const ok = (value: number) => ({ value, reason: null, provisional: false }) as const;
+  const rest = { low: 5.6, high: 6.5, easy: "red" as const };
+
+  it("a past day under it is within, not below; over it is above", () => {
+    expect(coach(ok(4.3), rest, undefined, false)).toBe("This was a rest day: up to 6.5. You reached 4.3, within it.");
+    expect(coach(ok(8), rest, undefined, false)).toContain("above it");
+    expect(coach(ok(4.3), { low: 5.6, high: 6.5 }, undefined, false)).toContain("below it");
+  });
+
+  it("today it never asks for more strain", () => {
+    for (const easy of ["red", "illness"] as const) expect(coach(ok(0), { ...rest, easy }, undefined)).not.toMatch(/zone 2|Reaching/);
   });
 });

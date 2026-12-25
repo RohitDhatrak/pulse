@@ -12,13 +12,13 @@ import { type EnergyBankRow, recompute, type StressRow } from ".";
 const GAP = 172; // the Friday before today's (179), so it is in today's "typical"
 const TODAY = 179;
 
-type Scores = { day: string; stress: StressRow; energy_bank: EnergyBankRow; rest: string };
+type Scores = { day: string; stress: StressRow; energy_bank: EnergyBankRow; effort: number | null; rest: string };
 const scores = async (db: Db) =>
   new Map(
     (
       await rows<Scores>(
         db,
-        sql`select day, stress, energy_bank, jsonb_build_array(recovery, sleep, strain->'effort', training_load, strain_target, healthspan)::text rest
+        sql`select day, stress, energy_bank, (strain->>'effort')::float8 effort, jsonb_build_array(recovery, sleep, healthspan)::text rest
             from daily_scores where user_id = ${USER} order by day`,
       )
     ).map((r) => [r.day, r]),
@@ -63,6 +63,9 @@ describe("a day without its minute steps", () => {
     for (const [day, r] of before) {
       expect(after.get(day)!.rest, day).toBe(r.rest);
       if (day < dayAt(GAP)) expect(after.get(day)!.stress, day).toEqual(r.stress);
+      // Its Strain only loses the walking below zone 1 (version 65), which nothing else can show.
+      if (day !== dayAt(GAP)) expect(after.get(day)!.effort, day).toBe(r.effort);
+      else expect(after.get(day)!.effort!).toBeLessThanOrEqual(r.effort!);
     }
   });
 

@@ -135,6 +135,20 @@ All of these live in `sleepPlannerConfig`.
 
 3. **A weekend morning** (a test). With weekend wakes at 09:00 and weekday wakes at 07:00, the same need gives bedtimes exactly 2 h later on a Friday night than on a Wednesday.
 
+## Why version 73: a range beside the typical wake time (audit S6)
+
+The typical wake was 63 minutes off on average for the owner. No single estimate did better on both datasets:
+
+| Mean error, minutes | Version 41 rule | 14-night median | Same kind, 14 | Same kind, 28 | Weighted to recent nights |
+|---|---|---|---|---|---|
+| Owner (irregular) | 63 | 65 | 64 | 68 | 58 |
+| Demo (regular) | 15 | 35 | 15 | 14 | 41 |
+
+So the schedule is irregular, and one time hid that. `wakeRange` is the 10th to 90th percentile of the last 28 nights' wake times for
+tomorrow's kind of day, always holding the typical time. It needs 5 such nights, and is null past 6 hours (a rotating schedule).
+Screens show it from an hour wide. The next morning fell in it on 58 % of the owner's days, so the copy says "usually".
+The typical wake and the bedtimes are unchanged.
+
 ## Why version 42: a nap took tonight's need below the baseline
 
 **The problem.** The need was baseline + strain + debt − nap, floored only at 0, so every nap minute came off the

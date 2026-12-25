@@ -1,4 +1,4 @@
-import { spo2NeedsHome } from "@/core/algorithms/healthMonitor";
+import { illnessRaised as isRaised, spo2NeedsHome } from "@/core/algorithms/healthMonitor";
 import { BODY_METRICS, DASHBOARD_DEFAULT, DASHBOARD_LABEL, DASHBOARD_METRICS, type DashboardKey, isDashboardKey, PHONE_DEFAULT, PHONE_STATS } from "@/lib/dashboard";
 import { EXTRA_METRICS, type ExtraKey, type ExtraMetric } from "@/lib/extraMetrics";
 import { hmm } from "@/lib/format";
@@ -125,11 +125,13 @@ type DayScores = { recovery: Metric<number>; strain: Metric<number>; target: [nu
 export function outlookOf(ctx: QueryCtx, row: DayRow | undefined, s: DayScores, isToday: boolean): HomeVM["outlook"] {
   const review = !isToday || localMinutes(ctx.now, ctx.timeZone) >= REVIEW_FROM_MIN;
   const rec = s.recovery.value;
-  const target = s.target ? `${f1(s.target[0])} - ${f1(s.target[1])}` : null;
+  // A rest day's range is a ceiling, not a goal.
+  const easy = row?.strainTarget?.reason === null && row.strainTarget.easy;
+  const target = s.target ? (easy ? `up to ${f1(s.target[1])}` : `${f1(s.target[0])} - ${f1(s.target[1])}`) : null;
   const parts: string[] = [];
   if (!review) {
     if (rec != null) parts.push(`Your Recovery is ${Math.round(rec)}%, ${recoveryBand(rec)}.`);
-    if (target) parts.push(`Today’s Strain Target is ${target}.`);
+    if (target) parts.push(easy ? `Today calls for rest: keep Strain ${target}.` : `Today’s Strain Target is ${target}.`);
     const main = row?.sleep?.main;
     if (main && row?.sleep?.needHours) parts.push(`You slept ${hmm(main.asleepMin)} of the ${hmm(row.sleep.needHours * 60)} you needed.`);
   } else {
@@ -149,12 +151,13 @@ const RECOVERY_TITLE = { green: "Ready for strain", yellow: "A steady day", red:
 /** Today's coach cards from the same templates the detail screens use (Strain Coach, Recovery, Sleep). */
 function insightsOf(ctx: QueryCtx, rows: Map<string, DayRow>, row: DayRow | undefined, day: string, s: Pick<DayScores, "strain" | "target">): HomeVM["insights"] {
   const out: HomeVM["insights"] = [];
-  const target = s.target ? { low: s.target[0], high: s.target[1] } : null;
+  const easy = row?.strainTarget?.reason === null ? row.strainTarget.easy : undefined;
+  const target = s.target ? { low: s.target[0], high: s.target[1], ...(easy && { easy }) } : null;
   const c = coach(s.strain, target, row);
   if (c && target && s.strain.value != null) {
     const v = s.strain.value;
     const red = row?.recovery?.value != null && row.recovery.value < 34;
-    const title = red ? "Keep strain light" : v < target.low ? "Room for more strain" : v <= target.high ? "Reaching optimal strain" : "Past your target";
+    const title = easy === "illness" ? "Take it easy today" : red ? "Keep strain light" : v < target.low ? "Room for more strain" : v <= target.high ? "Reaching optimal strain" : "Past your target";
     out.push({ key: "strain", title, body: c, href: "/strain" });
   }
   const r = row?.recovery;
@@ -181,7 +184,7 @@ async function journalWeek(ctx: QueryCtx, day: string): Promise<HomeVM["journalW
 
 /** Raised (or agreeing with a logged illness) counts as the illness flag. */
 export const illnessRaised = (hm: DayRow["healthMonitor"]) =>
-  !!hm && hm.reason === null && (hm.illness.level === "raised" || (hm.illness.level === "alreadyUnwell" && hm.illness.score >= 50 && hm.illness.signalCount >= 2));
+  !!hm && hm.reason === null && isRaised(hm.illness);
 
 function monitorAlert(row: DayRow | undefined): HomeVM["monitorAlert"] {
   const hm = row?.healthMonitor;

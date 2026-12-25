@@ -27,6 +27,8 @@
 // and sleep are byte-identical.
 // Re-recorded for SCORING_VERSION 63 (skin temperature counts only beyond the person's usual spread): only recovery moved,
 // by 0.17 points on average (at most 1.6); 53 / 92 / 25 green, yellow and red days, from 52 / 93 / 25.
+// Re-recorded for SCORING_VERSION 70 (brisk walking below zone 1 counts, version 65): only strain moved, never down, by 3.9 of
+// 100 on average on 172 days (0.8 on the 0–21 scale); recovery and sleep are byte-identical.
 import { expect, it } from "vitest";
 import { rows, sql } from "../db";
 import { seeded, USER } from "../testing";

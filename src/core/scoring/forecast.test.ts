@@ -103,14 +103,16 @@ describe("RecoveryForecastTest", () => {
 
   it("thin baseline widens band and is building", () => {
     const f = forecast({ recentCharge: fill(6, 60), typicalSession: SESSION, todayLoad: SESSION})!;
-    expect(f.band).toBeCloseTo(minBandPoints + thinBandPoints, 9);
+    const steadyBand = forecast({ recentCharge: fill(14, 60), todayLoad: null })!.band;
+    expect(f.band).toBeGreaterThanOrEqual(steadyBand + thinBandPoints);
     expect(f.confidence).toBe("building");
   });
 
   it("full baseline with a week of sleep is solid", () => {
     const f = forecast({ ...steady, todayLoad: SESSION, sleepPerfs: fill(solidSleepNights, 0.85) })!;
     expect(f.confidence).toBe("solid");
-    expect(f.band).toBeCloseTo(minBandPoints, 9);
+    expect(f.band).toBeGreaterThanOrEqual(minBandPoints);
+    expect(f.band).toBeLessThanOrEqual(22); // no spread of your own: the prior alone
   });
 
   it("full baseline but under a week of sleep is building", () => {
