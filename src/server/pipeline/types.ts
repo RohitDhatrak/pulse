@@ -161,8 +161,13 @@ import type { StrainTarget } from "@/core/algorithms/strainTarget";
  *     no longer sits at 0 all evening. On the owner's data hours awake were about 95 % of the drain.
  * 62: Pace of Aging counts only the change beyond 1.3 times the person's own usual month-to-month variation, so
  *     unchanged habits read about 1.0 (they were outside 0.9–1.1 in 44–68 % of simulated histories). Pulse Age is the same.
+ * 63: Recovery's skin temperature costs nothing within your own usual spread (Google's 30-night SD, about 0.25 °C) and a
+ *     growing amount beyond it. It was scaled to 1 °C, more than any of the owner's nights moved: at most 1 point.
+ * 64: a day whose per-minute steps add up to under 90 % of its daily total (and at least 300 short) has no Stress and
+ *     stays out of the stress baseline, and its Energy Bank is marked: it leaves stress out and spreads the missing steps. Missing steps read as
+ *     sitting still, so walking scored as stress: 200 high minutes a day instead of 60 on 12 of the owner's 75 days.
  */
-export const SCORING_VERSION = 62;
+export const SCORING_VERSION = 64;
 
 export type PipelineOptions = {
   /** Whose data: every read and write is scoped to this user. */
@@ -321,6 +326,8 @@ export type StressRow = {
   latest: { ts: number; value: number } | null;
   longestHigh: { start: number; minutes: number } | null;
   referenceHr: number | null;
+  /** The day's per-minute steps are incomplete, so nothing is scored (version 64). Absent otherwise. */
+  stepsMissing?: true;
 };
 
 export type EnergyBankRow =
@@ -336,6 +343,8 @@ export type EnergyBankRow =
       drained: number;
       topDrains: Drain[];
       naps: Interval[];
+      /** Minute steps are missing on a day it runs through: that day's stress is left out, and steps are approximate (version 64). Absent otherwise. */
+      stepsMissing?: true;
     };
 
 export type TrainingLoadRow = {

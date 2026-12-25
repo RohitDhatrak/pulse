@@ -8,6 +8,7 @@
 // follows a slow rise over hours (heat, caffeine, illness) above your usual level, so only episodes stand out.
 // Since SCORING_VERSION 36: sustained light movement (housework, a stroll, errands) below the exertion line also blocks
 // its still minutes and the heart rate easing off after it, for as long as it is still falling (at most 30 minutes).
+// Since SCORING_VERSION 64: a day whose per-minute steps are incomplete is not scored (stepsMissing).
 import { isUsable, sigma } from "../scoring/baselines";
 import {
   daytimeHRAggregatePercentile,
@@ -63,7 +64,21 @@ export const stressConfig = {
   /** σ in bpm while the personal baseline is not usable: noop's fixed σ (+15 bpm squashes to 2.0). */
   // Puts baseline + 15 bpm at stress 2.0 on our curve (z ≈ 1.96), noop's fixed-σ intent.
   fallbackSigmaBpm: 15 / 1.96,
+  /** Version 64: a day's minute steps are missing when they sum to under this share of its daily total (*tunable*)… */
+  stepsShareMin: 0.9,
+  /** …and to at least this many steps less, so a sync still catching up in the morning doesn't count (*tunable*). */
+  stepsShortMin: 300,
 };
+
+/**
+ * Version 64: whether a day's per-minute steps are incomplete. A missing minute reads as "no steps", so walking would be
+ * scored as sitting still with a raised heart rate. False without a daily total: there is nothing to compare with.
+ */
+export function stepsMissing(minuteSteps: (number | null)[], dailyTotal: number | null | undefined): boolean {
+  if (dailyTotal == null) return false;
+  const sum = minuteSteps.reduce<number>((a, v) => a + (v ?? 0), 0);
+  return sum < stressConfig.stepsShareMin * dailyTotal && dailyTotal - sum >= stressConfig.stepsShortMin;
+}
 
 /** [start, end) in unix seconds. */
 export interface Interval {

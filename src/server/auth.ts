@@ -106,8 +106,9 @@ function createAuth(db: Db) {
       },
     },
     advanced: {
-      // Behind Cloudflare Tunnel, the tunnel sets the client IP and overwrites any the client sent.
-      ipAddress: { ipAddressHeaders: ["cf-connecting-ip", "x-forwarded-for"] },
+      // One header only, the one this server's proxy sets (CLIENT_IP_HEADER): any other could be the visitor's own. Without
+      // a usable address in it, everyone shares one count per path, so the limit still holds.
+      ipAddress: { ipAddressHeaders: [cfg.clientIpHeader] },
       database: { generateId: "serial" },
     },
     plugins: [

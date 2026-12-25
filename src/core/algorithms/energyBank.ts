@@ -79,6 +79,11 @@ export interface EnergyBankInput {
   stress: (number | null)[];
   /** Steps per minute. Omitted: none. */
   steps?: (number | null)[];
+  /**
+   * Steps known from the day's total but not by minute (version 64): `count` spread evenly over the minutes from wake to
+   * `end` (unix seconds) that have no steps, zone load or nap. Their drain is in no episode, since its time is unknown.
+   */
+  unplacedSteps?: { count: number; end: number };
   /** Naps after wake. Their minutes recharge at k4 and nothing else applies. */
   naps: Interval[];
   /** Workouts, so HR load inside one is labelled with its name. */
@@ -139,6 +144,10 @@ export function energyBank(input: EnergyBankInput): EnergyBankResult {
 
   let level = startLevel;
   const until = Math.min(n, Math.ceil((input.until - start) / 60));
+  const lost = input.unplacedSteps;
+  const empty = (m: number) => lost != null && start + m * 60 < lost.end && !load[m] && !input.steps?.[m] && !inAny(start + m * 60, input.naps);
+  let gaps = 0;
+  for (let m = minuteOf(input.wake); m < until; m++) if (empty(m)) gaps++;
   for (let m = minuteOf(input.wake); m < until; m++) {
     const ts = start + m * 60;
     if (inAny(ts, input.naps)) {
@@ -146,6 +155,7 @@ export function energyBank(input: EnergyBankInput): EnergyBankResult {
     } else {
       const ease = Math.min(1, level / c.lowFrom);
       level -= c.k0 * ease;
+      if (empty(m)) level -= ((c.kStep * lost!.count) / gaps) * ease;
       const w = load[m] ?? 0;
       // Steps count only below zone 1: above it, the heart rate already has them.
       const moved = (w > 0 ? c.k1 * w : c.kStep * (input.steps?.[m] ?? 0)) * ease;

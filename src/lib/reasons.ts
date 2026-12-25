@@ -1,4 +1,4 @@
-import { Activity, Feather, HeartPulse, Hourglass, Moon, RefreshCw, Watch, type LucideIcon } from "lucide-react";
+import { Activity, Feather, Footprints, HeartPulse, Hourglass, Moon, RefreshCw, Watch, type LucideIcon } from "lucide-react";
 
 // The single source of reason copy (spec §5.14) and the metric shape every view model uses (§4.8).
 
@@ -10,6 +10,7 @@ export const REASON_CODES = [
   "band_not_worn",
   "no_sleep",
   "light_load",
+  "steps_missing",
   "no_data",
 ] as const;
 export type ReasonCode = (typeof REASON_CODES)[number];
@@ -55,6 +56,12 @@ export const REASONS: Record<ReasonCode, ReasonEntry> = {
   no_sleep: { icon: Moon, short: "Up all night", long: () => "No sleep: you were up all night" },
   // Under 30 TRIMP a day over 28 days: no acute:chronic ratio to show (scoring version 27).
   light_load: { icon: Feather, short: "Light load", long: () => "Too little training load to compare weeks" },
+  // The day's per-minute steps fall short of its daily total: no Stress (scoring version 64).
+  steps_missing: {
+    icon: Footprints,
+    short: "Steps missing",
+    long: () => "Google has no minute-by-minute steps for part of this day, so walking can’t be told apart from stress",
+  },
   no_data: { icon: null, short: "--", long: () => "No data" },
 };
 

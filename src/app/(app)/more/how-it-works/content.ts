@@ -31,13 +31,13 @@ export const SCORE_DOCS: ScoreDoc[] = [
           { term: "Resting heart rate", detail: "Fitbit’s sleeping heart rate (its non-REM heart rate) once 14\u00a0nights of it make a steady baseline; until then, and on a night without it, Fitbit’s daily resting heart rate from Google. On a night Google has none, the sleeping heart rate is used as soon as it has 4\u00a0nights of history; otherwise resting heart rate is left out that night. Each is compared only with its own history, never mixed. In bpm; lower is better." },
           { term: "Sleep performance", detail: "Last night’s Sleep Performance against your own average over the last 28\u00a0nights (85% until you have 7)." },
           { term: "Respiratory rate", detail: "Breaths per minute asleep, in rpm. Higher counts against you." },
-          { term: "Skin temperature", detail: "Distance from Google’s skin-temperature baseline (your 30-night median), in °C; Pulse’s own baseline only when Google gives none. Either direction counts against you." },
+          { term: "Skin temperature", detail: "Distance from Google’s skin-temperature baseline (your 30-night median), in °C; Pulse’s own baseline only when Google gives none. Only a night outside your usual spread counts against you, in either direction." },
         ],
       },
       {
         title: "How it is weighted",
         paragraphs: [
-          "Each input is measured in units of your usual night-to-night swing from baseline. Sleep moves one unit per 12\u00a0points away from your own average, skin temperature one unit per 1\u00a0°C. A missing input’s weight is shared among the rest, and because fewer signals mean less evidence, the score then leans a little toward the middle: a night with only HRV swings as much as one with every input, not more.",
+          "Each input is measured in units of your usual night-to-night swing from baseline. Sleep moves one unit per 12\u00a0points away from your own average, and skin temperature costs nothing within your usual spread (about ±0.25\u00a0°C for many people), then one unit for each further spread, up to 4. A missing input’s weight is shared among the rest, and because fewer signals mean less evidence, the score then leans a little toward the middle: a night with only HRV swings as much as one with every input, not more.",
         ],
         rows: [
           { term: "HRV", detail: "55%" },
@@ -329,6 +329,7 @@ export const SCORE_DOCS: ScoreDoc[] = [
         title: "Limits",
         paragraphs: [
           "Stress is Provisional until 4\u00a0days have set your baseline; until then it uses a fixed spread of 7.65\u00a0bpm and today’s own still level, so 13\u00a0bpm above it reads 2.0. In your first 4\u00a0weeks, days far from your usual still level (a start while ill, say) are left out of the baseline once ordinary days outnumber them. It reads heart rate alone, so standing still, talking, meals or a quick coffee can still raise it for a while; slow, hours-long rises and exercise are filtered out. It is not a measure of how you feel.",
+          "Sometimes Google has a day’s step total but not the steps minute by minute. When more than 10% of them (and at least 300) are missing, walking can’t be told apart from stress, so that day shows Steps missing instead of a score.",
         ],
       },
     ],
@@ -374,6 +375,7 @@ export const SCORE_DOCS: ScoreDoc[] = [
         title: "Limits",
         paragraphs: [
           "Energy Bank needs today’s Recovery and last night’s main sleep; without them it shows no value, and it is Provisional while Recovery is. It runs from when you wake until you next fall asleep, past midnight too, for at most 24\u00a0hours; after midnight, Home keeps showing it while you’re still up. It is a model with tuned constants and no published validation, set so a typical day ends between 15% and 40%. On a quiet day most of the drain is still the hours you were awake. It cannot see mental effort that leaves heart rate unchanged, food or caffeine. It is an estimate, not a measurement.",
+          "On a day with missing step data, stress is left out and the missing steps are taken from Google’s daily total, spread over the time you were awake. The level is then usually within about 4\u00a0points of what full data would give, but can be 10 off. The card says so.",
         ],
       },
     ],
@@ -465,7 +467,7 @@ export const SCORE_DOCS: ScoreDoc[] = [
       {
         title: "What goes in",
         paragraphs: [
-          "Your daily heart-rate load: the minutes you spent in each heart-rate zone, weighted 1 to 5 (the TRIMP behind Strain, before Strain squashes it onto 0 to 21, so twice the work counts twice). A day with the band worn but too little heart rate counts as 0; a day without the band is skipped. Today’s load so far counts toward today’s ratio.",
+          "Your daily heart-rate load: the minutes you spent in each heart-rate zone, weighted 1 to 5 (the TRIMP behind Strain, before Strain squashes it onto 0 to 21, so twice the work counts twice). A day with the band worn but too little heart rate counts as 0; a day without the band is skipped. Today’s load counts from tomorrow.",
         ],
       },
       {
@@ -537,7 +539,7 @@ export const SCORE_DOCS: ScoreDoc[] = [
         title: "What goes in",
         rows: [
           { term: "Sleep sessions", detail: "Main sleeps and naps, minute by minute." },
-          { term: "Band wear", detail: "A day counts only if the band recorded heart rate for at least half of it." },
+          { term: "Known nights", detail: "A day counts when Pulse knows how its night went: a main sleep, or a night the band shows you spent awake. Naps alone don’t count." },
         ],
       },
       {

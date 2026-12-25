@@ -37,8 +37,7 @@ export async function setGoogleAccount(db: Db, userId: number, a: { email: strin
 /**
  * Clears what the user's previous Google account synced, so a switch starts a fresh import and two accounts'
  * data never mix. Journal entries, the profile, the dashboard and an uploaded avatar stay. Only this user's rows.
- * ponytail: a sync already mid-run can still land a few of the old account's rows; the forced re-sync right after
- * keeps that to the run in flight.
+ * Call it once the new account is stored (exchangeCode): a sync still running for the old one then writes nothing more.
  */
 export async function forgetSyncedData(db: Db, userId: number) {
   await db.transaction(async (tx) => {

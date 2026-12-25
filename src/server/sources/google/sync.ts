@@ -101,6 +101,10 @@ const LOGGED_EXTRAS = { "hydration-log": ["water"], "nutrition-log": ["calories_
 const LOGGED_DAILY = { weight: "weightKg", "body-fat": "bodyFatPct" } as const;
 /** The grant is gone: every later request fails the same way. */
 export const lostGrant = (e: unknown): e is GoogleError => e instanceof GoogleError && ["auth_revoked", "invalid_grant", "not_connected"].includes(e.code);
+/** Google still said "too many requests" after the client's own waits: the next type would only wait the same again. */
+const rateLimited = (e: unknown) => e instanceof GoogleError && e.status === 429;
+/** The person connected another Google account (or disconnected) while a run was going: its data must not land. */
+class AccountChanged extends Error {}
 export const EXTRA_JOB_KEYS = new Set(EXTRA_JOBS.map((j) => j.key));
 
 /** Cheap types first, so a first connect shows daily data long before heart rate (~1,300 requests) is done. */
@@ -126,9 +130,22 @@ export function createGoogleSource(deps: SyncDeps): Source {
   const { db, timeZone: tz, now = Date.now, log = console } = deps;
   const nowS = () => Math.floor(now() / 1000);
 
+  /** The Google account behind the user's grant. In a transaction, `lock` keeps it from changing until the commit. */
+  const accountOf = async (d: Db, userId: number, lock = false) => {
+    const q = d.select({ email: oauthTokens.googleEmail }).from(oauthTokens).where(eq(oauthTokens.userId, userId));
+    return (await (lock ? q.for("share") : q))[0];
+  };
+  /** Writes what `account` fetched, or throws AccountChanged. A switch waits for the commit, then its wipe clears it. */
+  const writeFor = (userId: number, account: { email: string | null }, write: (tx: Db) => Promise<void>) =>
+    db.transaction(async (tx) => {
+      const current = await accountOf(tx, userId, true);
+      if (!current || current.email !== account.email) throw new AccountChanged();
+      await write(tx);
+    });
+
   return {
     async pull(userId: number) {
-      const [grant] = await db.select({ userId: oauthTokens.userId }).from(oauthTokens).where(eq(oauthTokens.userId, userId));
+      const grant = await accountOf(db, userId);
       if (!grant) return { changed: false }; // not connected yet
       const client = createGoogleClient({ ...deps, userId }); // one per run: it holds the rate limiter
       const w = writer(tz, userId);
@@ -149,6 +166,7 @@ export function createGoogleSource(deps: SyncDeps): Source {
         }
       } catch (err) {
         log.error(err instanceof GoogleError ? err.message : "[sync] pairedDevices: internal error");
+        if (rateLimited(err)) return { changed: false, error: err as GoogleError };
       }
 
       // Read before any job runs: how long the band has been silent.
@@ -162,15 +180,16 @@ export function createGoogleSource(deps: SyncDeps): Source {
           await setState(db, job.key, { lastSuccessAt: nowS(), lastError: null });
           scoredOk ||= !EXTRA_JOB_KEYS.has(job.key);
         } catch (err) {
+          if (err instanceof AccountChanged) break; // connecting queued a run of its own, which starts from scratch
           const safe = err instanceof GoogleError ? err.message : `[sync] ${job.key}: internal error`;
           await setState(db, job.key, { lastError: safe });
           log.error(err instanceof GoogleError ? safe : `[sync] ${job.key} failed: ${(err as Error)?.stack ?? err}`);
           error = err instanceof GoogleError ? err : new Error(safe);
-          if (lostGrant(err)) break;
+          if (lostGrant(err) || rateLimited(err)) break;
         }
       }
       await pruneRawPayloads(db, userId, nowS()); // every run, so the archive stays bounded (client.ts)
-      return { changed: run.changed, ...(error && (lostGrant(error) || !scoredOk) && { error }) };
+      return { changed: run.changed, ...(error && (lostGrant(error) || rateLimited(error) || !scoredOk) && { error }) };
 
       async function syncJob(job: Job) {
         const [st] = await db.select().from(syncState).where(and(eq(syncState.userId, userId), eq(syncState.type, job.key)));
@@ -201,13 +220,13 @@ export function createGoogleSource(deps: SyncDeps): Source {
               : job.kind === "rollup" || job.kind === "extra"
                 ? await client.dailyRollUp(job.type, localDay(win.start, tz), dayAfter(win.end, tz))
                 : await client.list(job.type, win.start, win.end);
-          await db.transaction(async (tx) => {
+          await writeFor(userId, grant, async (tx) => {
             if (await (hr !== null ? w.writeHr(tx, hr, win) : w.write(tx, job, points, win))) run.changed = true;
             if (backfilling) done = Math.min(BACKFILL_DAYS, done + daysIn(win, tz));
             await setState(tx, job.key, { syncedThrough: win.end, ...(backfilling && { backfillDaysDone: done }) });
           });
         }
-        if (backfilling) await setState(db, job.key, { syncedThrough: t, backfillDaysDone: BACKFILL_DAYS });
+        if (backfilling) await writeFor(userId, grant, async (tx) => void (await setState(tx, job.key, { syncedThrough: t, backfillDaysDone: BACKFILL_DAYS })));
       }
 
       /** Where a job past its backfill starts again. */
@@ -237,6 +256,8 @@ export function createGoogleSource(deps: SyncDeps): Source {
      * throws at once for the caller to back off.
      */
     async pullHeartRate(userId: number) {
+      const grant = await accountOf(db, userId);
+      if (!grant) throw new GoogleError("not_connected");
       const t = nowS();
       const w = writer(tz, userId);
       const today = localDay(t, tz);
@@ -245,7 +266,10 @@ export function createGoogleSource(deps: SyncDeps): Source {
       const start = last === null ? localMidnight(today, tz) : minute(last - LIVE_OVERLAP_S);
       if (start >= t) return;
       const win = { start, end: t };
-      await w.writeHr(db, await heartRate(createGoogleClient({ ...deps, userId, maxTries: 1 }), win), win);
+      const hr = await heartRate(createGoogleClient({ ...deps, userId, maxTries: 1 }), win);
+      await writeFor(userId, grant, async (tx) => void (await w.writeHr(tx, hr, win))).catch((err) => {
+        if (!(err instanceof AccountChanged)) throw err;
+      });
     },
   };
 }

@@ -4,7 +4,7 @@
 // Hygiene rule: errors and logs carry a status and a short code only, never a token or a response
 // body. JSON.parse's own error quotes the input, so bodies are parsed through parseJson.
 import { randomBytes } from "node:crypto";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { decodeJwt } from "jose";
 import type { Db } from "../../db";
 import { oauthTokens } from "../../db/schema";
@@ -309,14 +309,21 @@ export async function revokeGrant(db: Db, userId: number, o: Deps = {}): Promise
   await db.delete(oauthTokens).where(eq(oauthTokens.userId, userId));
 }
 
-export async function markRevoked(db: Db, userId: number, now = Date.now()) {
+/** `refreshToken`: only the grant holding it. Returns whether a grant was marked. */
+export async function markRevoked(db: Db, userId: number, now = Date.now(), refreshToken?: string): Promise<boolean> {
   const t = Math.floor(now / 1000);
-  await db.update(oauthTokens).set({ revokedAt: t, updatedAt: t }).where(eq(oauthTokens.userId, userId));
+  const marked = await db
+    .update(oauthTokens)
+    .set({ revokedAt: t, updatedAt: t })
+    .where(and(eq(oauthTokens.userId, userId), refreshToken === undefined ? undefined : eq(oauthTokens.refreshToken, refreshToken)))
+    .returning({ userId: oauthTokens.userId });
+  return marked.length > 0;
 }
 
 /**
  * The stored access token, refreshed when it expires within a minute or when `force` is set (after a 401).
  * Throws `not_connected` with no grant, and `auth_revoked` once revoked; `invalid_grant` on refresh marks it revoked.
+ * If the person reconnected while the refresh was out, its answer is about the old grant: the new one is read instead.
  */
 export async function getAccessToken(db: Db, userId: number, google: Google, o: Deps & { force?: boolean } = {}): Promise<string> {
   const { fetch: fetchFn = fetch, now = Date.now, force = false } = o;
@@ -339,13 +346,19 @@ export async function getAccessToken(db: Db, userId: number, google: Google, o: 
   if (!r.ok) {
     // Only invalid_grant means reconnect. A 5xx is Google having a bad day, not a revocation.
     if (r.code === "invalid_grant") {
-      await markRevoked(db, userId, now());
+      let marked = false;
+      // The query carries the refresh token, so a failure must not surface with its parameters.
+      await storeTokens("token refresh", async () => {
+        marked = await markRevoked(db, userId, now(), row.refreshToken);
+      });
+      if (!marked) return getAccessToken(db, userId, google, { fetch: fetchFn, now });
       throw new GoogleError("auth_revoked", r.status, "token refresh");
     }
     throw new GoogleError(r.code, r.status, "token refresh");
   }
-  await storeTokens("token refresh", () =>
-    db
+  let stored = false;
+  await storeTokens("token refresh", async () => {
+    const updated = await db
       .update(oauthTokens)
       .set({
         accessToken: r.accessToken,
@@ -354,7 +367,9 @@ export async function getAccessToken(db: Db, userId: number, google: Google, o: 
         scope: r.scope ?? row.scope,
         updatedAt: t,
       })
-      .where(eq(oauthTokens.userId, userId)),
-  );
-  return r.accessToken;
+      .where(and(eq(oauthTokens.userId, userId), eq(oauthTokens.refreshToken, row.refreshToken)))
+      .returning({ userId: oauthTokens.userId });
+    stored = updated.length > 0;
+  });
+  return stored ? r.accessToken : getAccessToken(db, userId, google, { fetch: fetchFn, now });
 }

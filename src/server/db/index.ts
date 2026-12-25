@@ -21,10 +21,26 @@ export const MIGRATIONS = path.join(process.cwd(), "drizzle");
 
 const g = globalThis as typeof globalThis & { __pulseDb?: Db; __pulsePool?: pg.Pool };
 
+/** A pool that survives dropped idle connections: it replaces them itself, but an unhandled `error` event would be an uncaught exception. */
+export function createPool(connectionString: string) {
+  const pool = new pg.Pool({ connectionString, max: 10 });
+  pool.on("error", (err) => console.error(`[db] idle connection lost: ${errorText(err)}`));
+  return pool;
+}
+
+/** An error's message with its cause's: drizzle's "Failed query: …" keeps what Postgres or the network said in `cause`. */
+export function errorText(err: unknown): string {
+  if (!(err instanceof Error)) return String(err);
+  const { cause } = err;
+  if (!(cause instanceof Error)) return err.message;
+  const code = (cause as { code?: string }).code;
+  return `${err.message}\ncause: ${code ? `${code} ` : ""}${cause.message}`;
+}
+
 /** The app database: a pool on DATABASE_URL, created on first use. */
 export function getDb(): Db {
   if (g.__pulseDb) return g.__pulseDb;
-  const pool = (g.__pulsePool ??= new pg.Pool({ connectionString: getConfig().databaseUrl, max: 10 }));
+  const pool = (g.__pulsePool ??= createPool(getConfig().databaseUrl));
   return (g.__pulseDb = drizzle(pool, { schema }) as unknown as Db);
 }
 

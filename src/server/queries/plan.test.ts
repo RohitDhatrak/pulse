@@ -64,3 +64,19 @@ describe("planVM after a nap (SCORING_VERSION 42)", () => {
     expect(vm({ napMin: 60 }).notes).toEqual(["Today’s 1 h nap covers your extra need, not your night’s sleep."]);
   });
 });
+
+describe("planVM on the night the clocks change", () => {
+  const plan = (wakeDay: string) => {
+    const p = sleepPlan({ baselineNeedHours: 8, todayLoad: null, typicalSession: null, debtMin: 0, napMin: 0, nights: nights(0.9), wakeDay, age: 35 });
+    return planVM({ timeZone: "America/New_York" } as QueryCtx, { sleepPlanner: { reason: null, wakeDay, nights: 14, ...p } } as unknown as DayRow, true).value!;
+  };
+  // Clocks go back on Nov 1 2026 and forward on Mar 14 2027; 07:00 is 12:00 UTC in winter time and 11:00 in summer time.
+  it.each([
+    ["back", "2026-11-01", Date.UTC(2026, 10, 1, 12)],
+    ["forward", "2027-03-14", Date.UTC(2027, 2, 14, 11)],
+  ])("%s: a 07:00 wake stays 07:00, and the time in bed is what the plan needs", (_, wakeDay, wake) => {
+    const v = plan(wakeDay);
+    expect(v.wakeAt).toBe(wake);
+    expect(v.wakeAt - v.plans[0].bedtimeAt).toBe(Math.round((480 / 0.9) * 60) * 1000);
+  });
+});

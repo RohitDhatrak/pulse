@@ -4,7 +4,7 @@
 import { asc, isNull } from "drizzle-orm";
 import pg from "pg";
 import { getConfig } from "./config";
-import { type Db, getDb, row, sql } from "./db";
+import { errorText, type Db, getDb, row, sql } from "./db";
 import { oauthTokens } from "./db/schema";
 import { ensureDefaultTags } from "./journalTags";
 import { recomputeIfNeeded } from "./pipeline";
@@ -65,7 +65,7 @@ export function createWorker({ name, source, recompute, users, lock = (_, fn) =>
         s.lastError = null;
       }
     } catch (err) {
-      s.lastError = err instanceof Error ? err.message : String(err);
+      s.lastError = errorText(err);
       log.error(`[worker] user ${userId} run failed: ${s.lastError}`);
     } finally {
       s.lastRunAt = Date.now();
@@ -83,7 +83,7 @@ export function createWorker({ name, source, recompute, users, lock = (_, fn) =>
     try {
       for (const userId of await users()) if (!stateOf(userId).running) await runUser(userId);
     } catch (err) {
-      log.error(`[worker] listing users failed: ${err instanceof Error ? err.message : String(err)}`);
+      log.error(`[worker] listing users failed: ${errorText(err)}`);
     } finally {
       timer = setTimeout(cycle, intervalMs);
     }
@@ -125,7 +125,7 @@ export function createWorker({ name, source, recompute, users, lock = (_, fn) =>
           await lock(userId, () => source.pullHeartRate!(userId));
         } catch (err) {
           if (err instanceof GoogleError && (err.status === 429 || err.code === "auth_revoked" || err.code === "not_connected")) s.liveStopped = true;
-          log.error(`[worker] user ${userId} live heart rate failed: ${err instanceof Error ? err.message : String(err)}`);
+          log.error(`[worker] user ${userId} live heart rate failed: ${errorText(err)}`);
         } finally {
           s.live = null;
         }
@@ -150,17 +150,24 @@ export async function withUserLock(db: Db, userId: number, fn: () => Promise<voi
   const pool = (db as unknown as { $client?: unknown }).$client;
   if (pool instanceof pg.Pool) {
     const client = await pool.connect();
+    // The lock's connection sits idle for the whole run. If it drops, Postgres frees the lock; without a listener
+    // the drop would be an uncaught exception.
+    let lost: Error | undefined;
+    const onError = (err: Error) => void (lost = err);
+    client.on("error", onError);
     try {
       const r = await client.query<{ ok: boolean }>("select pg_try_advisory_lock($1, $2) as ok", [LOCK_KEY, userId]);
       if (!r.rows[0]?.ok) return false;
       try {
         await fn();
       } finally {
-        await client.query("select pg_advisory_unlock($1, $2)", [LOCK_KEY, userId]);
+        // A failed unlock must not hide the run's own error. The connection is closed below, which frees the lock.
+        await client.query("select pg_advisory_unlock($1, $2)", [LOCK_KEY, userId]).catch((err: Error) => (lost ??= err));
       }
       return true;
     } finally {
-      client.release();
+      client.off("error", onError);
+      client.release(lost);
     }
   }
   const got = await row<{ ok: boolean }>(db, sql`select pg_try_advisory_lock(${LOCK_KEY}, ${userId}) as ok`);

@@ -107,7 +107,7 @@ export async function stage2(db: Db, data: Data, opts: PipelineOptions) {
     recovery.forecast = forecastOf(f, d, recovery);
     const stress = scoreStress(f, d, inputs, recovery);
     pending.push({ day, kind: "stress", data: stress.series });
-    const minutes: BankMinutes = { load: inputs.loadSeries.get(day) ?? [], stress: stress.minutes, steps: inputs.stepSeries.get(day) ?? [] };
+    const minutes: BankMinutes = { load: inputs.loadSeries.get(day) ?? [], stress: stress.minutes, steps: inputs.stepSeries.get(day) ?? [], stepsMissing: stress.row.stepsMissing };
     const healthMonitor = scoreHealthMonitor(data, f, d, inputs, recovery);
     const healthspan = scoreHealthspan(data, f, d, sleep, opts);
     const fitness = scoreFitness(f, d, opts);

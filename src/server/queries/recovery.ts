@@ -118,8 +118,9 @@ export function contributors(row: DayRow | undefined, isToday: boolean): Contrib
       // Version 35: Fitbit's non-REM heart rate once its own baseline is established.
       label: inputs?.rhrSource === "sleep" ? "Sleeping heart rate" : "Resting heart rate",
       unit: "bpm",
-      // What Recovery scored (null when the term was left out, version 39); before a score, Google's daily value.
-      metric: metric("rhr", r?.value != null ? inputs?.rhr : row?.metrics?.rhrBpm, missing),
+      // The night's own series, scored or not, so the value always matches its label and baseline (null when the term was
+      // left out, version 39); before the night is scored at all, Google's daily value.
+      metric: metric("rhr", inputs ? inputs.rhr : row?.metrics?.rhrBpm, missing),
       baseline: base(b?.rhr, usable(b?.rhr)),
       points: pts("rhr"),
       direction: "down",

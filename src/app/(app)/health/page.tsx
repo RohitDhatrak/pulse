@@ -1,8 +1,9 @@
 import { connection } from "next/server"
 import { Activity, Check, Droplet, Heart, Rabbit, Thermometer, TriangleAlert, Turtle, Wind } from "lucide-react"
 import { cn } from "@/lib/utils"
-import { formatValue, hmm } from "@/lib/format"
+import { DAY, formatDay, formatValue, hmm } from "@/lib/format"
 import type { ChipTone } from "@/lib/bands"
+import { reasonCopy } from "@/lib/reasons"
 import { userCtx } from "@/server/queries/common"
 import { getHealthHub } from "@/server/queries/health"
 import type { HealthHubVM, VitalKey } from "@/server/queries/types"
@@ -164,7 +165,7 @@ function Monitor({ m }: { m: HealthHubVM["monitor"] }) {
 
 function Stress({ m }: { m: HealthHubVM["stress"] }) {
   return (
-    <MetricState metric={m} skeleton={skeleton} renderReason={() => <p className={EMPTY}>No still minutes yet today</p>}>
+    <MetricState metric={m} skeleton={skeleton} renderReason={(r) => <p className={EMPTY}>{r === "no_data" ? "No still minutes yet today" : reasonCopy(r).long}</p>}>
       {(v, meta) => {
         const typical = v.typicalHighMin
         const dir = typical === null ? null : v.highMin < typical - 1 ? "down" : v.highMin > typical + 1 ? "up" : "flat"
@@ -202,6 +203,7 @@ function Fitness({ m }: { m: HealthHubVM["fitness"] }) {
             <ValueUnit value={formatValue("decimal1", v.vo2max)} unit="ml/kg/min" className={cn(TILE, "block")} />
             <p className={cn(LABEL, categoryTone(v.category))}>{categoryWord(v.category)}</p>
             <p className={CAPTION}>{ordinal(v.percentile)} percentile for your age</p>
+            <p className={CAPTION}>Reading from {formatDay(v.sourceDay, DAY.monthDay)}</p>
           </div>
           {v.acwr !== null && v.acwrTone && (
             <div className="flex shrink-0 flex-col items-end gap-1">

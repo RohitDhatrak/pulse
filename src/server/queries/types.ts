@@ -123,6 +123,8 @@ export type EnergyBankVM = {
   naps: { start: number; end: number }[];
   /** The bank started at yesterday's wake and is still running past midnight (version 54). */
   sinceYesterday: boolean;
+  /** Minute steps are missing, so some stress is left out and steps are approximate (version 64). */
+  stepsMissing: boolean;
 };
 
 // ── Home ─────────────────────────────────────────────────────────────────────
@@ -303,7 +305,7 @@ export type Vital = {
   range: { low: number; high: number } | null;
   status: "in_range" | "high" | "low" | "no_data";
   chip: { tone: ChipTone; text: string } | null;
-  /** 30 days ending on the day, for the vital sheet. */
+  /** 6 months ending on the day, for the vital sheet; the tile draws the last 30 nights. */
   trend: Trend;
   /** HRV and SpO2: the night's samples across the main sleep, for the vital sheet (version 35). */
   night?: NightSeries;
@@ -316,7 +318,7 @@ export type HealthHubVM = {
   monitor: Metric<{ vitals: { key: VitalKey; short: string; status: Vital["status"] }[]; inRange: number; flagged: number; /** Vitals with a reading and a range to judge it by. */ rated: number }>;
   /** `typicalHighMin`: the last 4 same weekdays, up to the same minute of the day. */
   stress: Metric<{ highMin: number; typicalHighMin: number | null; /** Today’s weekday, short ("Mon"). */ weekday: string; spark: TimePoint[] }>;
-  fitness: Metric<{ vo2max: number; category: string; percentile: number; acwr: number | null; acwrTone: ChipTone | null }>;
+  fitness: Metric<{ vo2max: number; /** The day of the reading. */ sourceDay: string; category: string; percentile: number; acwr: number | null; acwrTone: ChipTone | null }>;
   /** The newest band reading (epoch ms), today or not. */
   heartRate: { t: number; bpm: number } | null;
 };

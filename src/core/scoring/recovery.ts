@@ -10,8 +10,19 @@ export const wRHR = 0.2;
 export const wResp = 0.05;
 export const wSleep = 0.15;
 export const wSkinTemp = 0.05;
-/** °C of |skin-temp deviation| per z-unit. */
-export const skinTempDevScale = 1.0;
+/**
+ * Skin temperature (SCORING_VERSION 63) costs nothing within one SD of your own nights, then a growing penalty beyond it,
+ * up to `skinTempMaxZ`. It was 1 z per °C, but nights move about 0.25 °C, so it never cost more than a point. The SD is
+ * Google's 30-night one, else Pulse's baseline spread, else `skinTempDefaultSd`; never under `skinTempMinSd` °C, so a
+ * very steady stretch doesn't make 0.1 °C count.
+ */
+export const skinTempDefaultSd = 0.3;
+export const skinTempMinSd = 0.2;
+export const skinTempMaxZ = 4;
+export function skinTempZ(dev: number, sd?: number | null): number {
+  const z = Math.abs(dev) / Math.max(sd ?? skinTempDefaultSd, skinTempMinSd) - 1;
+  return z <= 0 ? 0 : -Math.min(z, skinTempMaxZ);
+}
 export const wRecoveryIndex = 0.05;
 export const recoveryIndexScaleBpmPerHr = 2.0;
 export const wActivityBalance = 0.05;
@@ -52,7 +63,7 @@ export const satMaxDampFraction = 0.5;
  * present), capped at 1, so a fewer-input night is as calm as a full one and never more extreme. The spreads and
  * correlations are each term's on healthy simulated nights (docs/algorithms/recovery-missing-inputs.md).
  */
-export const termSd = { hrv: 1, rhr: 1, resp: 0.6, sleep: 0.4, skin: 0.15 } as const;
+export const termSd = { hrv: 1, rhr: 1, resp: 0.6, sleep: 0.4, skin: 0.35 } as const;
 export type RecoveryTerm = keyof typeof termSd;
 /** Pairwise correlations of the terms on healthy nights; pairs not listed are 0. */
 export const termCorr: Partial<Record<`${RecoveryTerm}:${RecoveryTerm}`, number>> = { "hrv:rhr": 0.35, "hrv:sleep": 0.2, "rhr:sleep": 0.15 };
@@ -141,6 +152,8 @@ export interface RecoveryArgs {
   sleepCentre?: number | null;
   /** Raw ±°C from the personal skin-temp baseline; a symmetric penalty. */
   skinTempDev?: number | null;
+  /** Your night-to-night SD of skin temperature, °C (skinTempZ); absent → skinTempDefaultSd. */
+  skinTempSd?: number | null;
   hrvBaselineUsable?: boolean;
   /** Overnight resting-HR slope, bpm/hour (negative = declining = good). */
   recoveryIndexSlope?: number | null;
@@ -180,7 +193,7 @@ export function recovery(a: RecoveryArgs): number | null {
     present.push("sleep");
   }
   if (a.skinTempDev != null) {
-    terms.push([-Math.abs(a.skinTempDev) / skinTempDevScale, wSkinTemp]);
+    terms.push([skinTempZ(a.skinTempDev, a.skinTempSd), wSkinTemp]);
     present.push("skin");
   }
   // noop's two extra terms (never passed by the pipeline) are averaged in but left out of the missing-input scale.

@@ -119,6 +119,33 @@ describe("version 61: what the day held, not only its hours", () => {
   });
 });
 
+describe("steps known only from the day's total (version 64)", () => {
+  it("cost what they would by minute, in no drain episode", () => {
+    const base = energyBank(day());
+    const r = energyBank(day({ unplacedSteps: { count: 4000, end: start + N * 60 } }));
+    expect(base.current - r.current).toBeCloseTo(4000 * energyBankConfig.kStep, 8);
+    expect(r.topDrains).toEqual([]);
+  });
+
+  it("go only to minutes from wake to the end without steps, zone load or a nap", () => {
+    const steps = fill<number | null>(null, (m) => (inHour(9)(m) ? 20 : undefined));
+    const load = fill<number | null>(0, (m) => (inHour(18)(m) ? 2 : undefined));
+    const naps = [{ start: ts(14), end: ts(15) }];
+    const base = energyBank(day({ steps, load, naps }));
+    const r = energyBank(day({ steps, load, naps, unplacedSteps: { count: 2000, end: ts(20) } }));
+    const lost = (h: number) => base.curve[h * 60 - 1]! - r.curve[h * 60 - 1]!;
+    expect(lost(10)).toBeCloseTo(lost(9), 8);
+    expect(lost(15)).toBeCloseTo(lost(14), 8);
+    expect(lost(19)).toBeCloseTo(lost(18), 8);
+    expect(lost(20)).toBeCloseTo(2000 * energyBankConfig.kStep, 8);
+    expect(lost(23)).toBeCloseTo(lost(20), 8);
+  });
+
+  it("no minute to put them on: nothing breaks", () => {
+    expect(energyBank(day({ load: fill<number | null>(1), unplacedSteps: { count: 500, end: ts(23) } })).current).toBe(energyBank(day({ load: fill<number | null>(1) })).current);
+  });
+});
+
 describe("generated days (stress.md): active days spend their energy on activity", () => {
   const med = (xs: number[]) => [...xs].sort((a, b) => a - b)[xs.length >> 1];
   const ps = people().slice(0, 6).map((P, i) => ({ P, w: warmUp(P, 100 + i, 3) }));

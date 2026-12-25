@@ -240,6 +240,19 @@ describe("getAccessToken", () => {
     expect(f.mock.calls).toHaveLength(0);
   });
 
+  it.each([
+    ["succeeds", 200, { access_token: "at-late", expires_in: 3600 }],
+    ["is refused", 400, { error: "invalid_grant" }],
+  ])("a refresh that %s after the person reconnected leaves the new grant alone, and uses it", async (_, status, body) => {
+    await seed({ expiresAt: T - 1 });
+    const f = vi.fn<typeof fetch>(async () => {
+      await db.update(oauthTokens).set({ accessToken: "at-2", refreshToken: "rt-2", expiresAt: T + 3600 });
+      return json(status, body);
+    });
+    expect(await get(f)).toBe("at-2");
+    expect(await row()).toMatchObject({ accessToken: "at-2", refreshToken: "rt-2", revokedAt: null });
+  });
+
   it("a 503 on refresh is not a revocation", async () => {
     await seed({ expiresAt: T - 1 });
     await expectGoogleError(get(tokenStub(json(503, {}))), "http_503");
@@ -263,6 +276,16 @@ describe("getAccessToken", () => {
     await db.execute(sql`create trigger refuse before update on oauth_tokens for each row execute function refuse()`);
     const err = await expectGoogleError(get(tokenStub(json(200, { access_token: "at-secret", expires_in: 3600 }))), "token_store_failed");
     expect(`${err.message} ${err.stack}`).not.toMatch(/at-secret|rt-secret/);
+  });
+
+  it("a failed write while marking a refused grant hides the refresh token too", async () => {
+    await seed({ expiresAt: T - 1 });
+    const f = vi.fn<typeof fetch>(async () => {
+      await db.execute(sql`alter table oauth_tokens rename column revoked_at to gone`);
+      return json(400, { error: "invalid_grant" });
+    });
+    const err = await expectGoogleError(get(f), "token_store_failed");
+    expect(`${err.message} ${err.stack} ${JSON.stringify(err)} ${String(err.cause)}`).not.toContain("rt-old");
   });
 });
 

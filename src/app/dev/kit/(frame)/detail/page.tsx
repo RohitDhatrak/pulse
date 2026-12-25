@@ -51,7 +51,7 @@ export default function KitDetailPage() {
         <SectionShell key="forecast" variant="card" title="Tomorrow's forecast" level={2}>
           <div className="flex items-center gap-4">
             <ScoreDial variant="stat" size="sm" value={71} max={100} color="recovery-green" unit="%" label="Tomorrow" extraTags={["estimate"]} />
-            <p className="text-xs leading-4 font-medium text-muted-foreground">Estimate. Based on today&apos;s strain and your recent trend.</p>
+            <p className="text-xs leading-4 font-medium text-muted-foreground">Estimate. Based on today&apos;s Recovery and strain, your usual level and your recent sleep.</p>
           </div>
         </SectionShell>,
       ]}

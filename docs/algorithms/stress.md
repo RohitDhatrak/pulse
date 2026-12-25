@@ -24,6 +24,7 @@ The Stress Monitor scores each still, awake minute on a 0–3 scale from how far
 - **A slow rise is the day's level, not stress** (*version 21*). Each minute's reference follows the previous 5 hours'
   still heart rate once it sits more than 1σ above your usual level. Heat, caffeine through the day and illness stop
   reading as hours of stress; episodes of minutes to a couple of hours still stand out.
+- **A day without its minute steps is not scored** (*version 64*). Missing steps read as sitting still (§ Why version 64).
 - **Abnormal days stay out of the baseline** (*version 21*). A day more than 2σ above it is not folded in.
 
 It is a wellness estimate from heart rate alone, not a measure of psychological stress. **"High" means your heart rate stayed well above your usual still level for a few minutes.** Stress does that, but so can standing still, talking, a meal, caffeine, heat or getting ill; heart rate alone cannot tell them apart (§ Why).
@@ -86,7 +87,7 @@ flowchart TB
 |---|---|---|
 | `start`, `end` | unix seconds | Local midnight and the next local midnight. A DST day has 1,380 or 1,500 minutes. |
 | `hr` | `{ ts, bpm }[]` | The day's `hr_samples`. |
-| `steps` | steps per minute, indexed like the grid | `steps_minutes` only stores non-zero minutes, so missing entries count as 0. |
+| `steps` | steps per minute, indexed like the grid | Only non-zero minutes are stored, so missing entries count as 0. A day with too many missing is not scored (version 64). |
 | `excluded` | `{ start, end }[]`, unix seconds | Every workout (`exercises`) and every sleep session (main and naps) that touches the day. |
 | `baseline` | `BaselineState` | `foldDaytimeBaseline` over the `stillMedianHr` of every earlier day, oldest first. A day without one is `null`. |
 
@@ -112,6 +113,7 @@ All of these live in `stressConfig`.
 | `rollWindowMin`, `rollAllowanceSigma`, `rollMinStill` | 300 min, 1σ, 30 | version 21; *tunable* (120 / 180 min absorbed long stress) |
 | `foldGateSigma`, `foldGateMinDays` | 2σ, 7 days | version 21 (`stressBase.ts`) |
 | `stillGateConfig.release` | 7 gated days in a row | version 50 (`stressBase.ts`); matches Recovery's `restartAfterRejections`; swept 5 / 7 / 10 (§ Why version 50) |
+| `stepsShareMin`, `stepsShortMin` | 0.9, 300 steps | version 64; *tunable* (§ Why version 64) |
 | `earlyCleanConfig` | the first 28 days, 2 robust σ (3 bpm floor) | version 52 (`stressBase.ts`); swept 21 / 28 / 35 days, 2 / 2.5σ, floors 1–3 bpm (§ Why version 52) |
 
 **The fallback σ under our mapping.** noop chose 21.64 bpm so that +15 bpm lands on 2.0 under *its* squash. Under ours, 2.0 needs z = 1.96, which is +42 bpm at that σ, so provisional days read mostly low. We therefore use 15 / 1.96 = 7.65 bpm, so that +15 bpm lands on 2.0 under our curve.
@@ -129,6 +131,9 @@ So the first four days under-report both real stress and everyday background. Th
 ## Edge rules
 
 - **No HR**, a moving minute, a workout or sleep gives `null` for that minute. These minutes are not counted in any band or in the average.
+- **Missing minute steps** (version 64, `stepsMissing`). When a worn day's per-minute steps add up to under 90 % of its
+  daily total, and to at least 300 fewer, every minute is `null`, the row is marked `stepsMissing`, and the day folds
+  null into the baseline. Without a daily total there is nothing to compare, so the day is scored.
 - **No reference.** With no accepted baseline day and no aggregate today, every minute is `null`.
 - **DST.** Hours are minutes since local midnight ÷ 60, so on a DST day the hours after the change are labelled one off. This is marked with a `ponytail:` comment.
 - **Levels never reach 0 or 3 exactly**, because the logistic is open at both ends.
@@ -414,7 +419,27 @@ and on day 28 74.5 against 74.2 (version 51: 78.8).
 **On the owner's data** (local copy, Oct 4–13): unchanged. Replaying the fold reproduces every stored reference, and
 no day is left out: the 10 medians (74.8–84.5) all sit within 2σ (6 bpm, on the floor) of their median, 78.6.
 
+## Why version 64: missing steps read as stress
+
+Stress leaves out minutes with steps nearby. Google can have a full day of heart rate and a normal daily step total, but no
+per-minute steps for hours. A missing minute counted as 0 steps, so walking was scored as sitting still with a raised
+heart rate.
+
+- **On real data:** 12 of 75 days had such gaps. High stress averaged 200 minutes on them, against 60 on the other 63.
+  Deleting the steps from the good days raised their high stress from 60 to 153 minutes.
+- **The limits:** the affected days' minute steps added up to 0–78 % of the daily total, every other day's to at least 103 %
+  (minute steps run a little above the total). 90 % sits in between. The 300-step floor keeps a few steps not yet synced
+  in the morning from counting.
+- **The whole day is hidden**, because the totals show that steps are missing but not reliably which minutes.
+- **It corrects itself:** the check runs at every recompute, so steps that arrive later bring the score back.
+- **Blind spot:** a day with no daily total can't be checked.
+- The [Energy Bank](energy-bank.md) keeps its value, marked: it leaves stress out and spreads the missing steps over the day.
+
 ## Tests
+
+- **`stress.test.ts` and `stepsMissing.test.ts` (version 64):** the two limits; a day with its minute steps deleted has no
+  Stress, moves no earlier day and no other score, and scores exactly as before once they return; its bank is marked, and
+  so is one that runs past midnight into it; what each screen shows.
 
 - **`stress.test.ts`:**
   - the 0.4 midpoint;

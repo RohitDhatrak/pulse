@@ -50,7 +50,7 @@ function Hero({ vo2 }: { vo2: FitnessVM["vo2"] }) {
         <span className={LABEL}>VO2 max</span>
         <span className={cn(LABEL, categoryTone(v.category))}>{categoryWord(v.category)}</span>
       </p>
-      <p className={CAPTION}>{v.source === "run" ? `From a run on ${formatDay(v.sourceDay, DAY.monthDay)}` : "Daily estimate from Fitbit"}</p>
+      <p className={CAPTION}>{v.source === "run" ? `From a run on ${formatDay(v.sourceDay, DAY.monthDay)}` : `Daily estimate from Fitbit, ${formatDay(v.sourceDay, DAY.monthDay)}`}</p>
       {vo2.provisional && <MetricTags extra={["estimate"]} />}
     </div>
   )

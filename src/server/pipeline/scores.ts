@@ -3,7 +3,7 @@
 // stage2.ts calls them in a fixed order, which the pushes depend on.
 import type { ReasonCode } from "@/lib/reasons";
 import { addDays, fractionalYears, localMidnight, localMinutes, wholeYears, type Zone, utcOffsetS } from "../time";
-import { deviation, illnessWardZ, isTrusted, isUsable, nextHold, noHold, sigma } from "@/core/scoring/baselines";
+import { deviation, illnessWardZ, isTrusted, isUsable, nextHold, noHold, sigma, zSigma } from "@/core/scoring/baselines";
 import { chargeDrivers, type ChargeDriver } from "@/core/scoring/drivers";
 import { forecast as recoveryForecast } from "@/core/scoring/forecast";
 import { evaluateWithTrainingLoad, type ReadinessDay } from "@/core/scoring/readiness";
@@ -23,7 +23,7 @@ import { sleepPlan } from "@/core/algorithms/sleepPlanner";
 import { nightCovered, sleepRegularityIndex, sriConsistency, sriDisplay } from "@/core/algorithms/sleepRegularity";
 import { strainTarget } from "@/core/algorithms/strainTarget";
 import { hardOrLateWorkout, seenLoad, typicalSession } from "@/core/scoring/load";
-import { stress } from "@/core/algorithms/stress";
+import { stepsMissing, stress } from "@/core/algorithms/stress";
 import { type Data, r1, round, type Segment, type Session, touching } from "./data";
 import type {
   BaselineSummary,
@@ -312,6 +312,8 @@ export function scoreRecovery(f: Fold, d: Day, sleep: SleepRow): RecoveryRow {
   const { rhr, baseline: rhrB } = pair;
   const resp = dm?.respBpm ?? null;
   const skinTempDev = skinDeviation(d, skinB);
+  // The spread of the same baseline the deviation is from (version 63).
+  const skinTempSd = dm?.tempBaselineC != null ? dm.tempSdC : skinB && isUsable(skinB) ? zSigma(skinB) : null;
   const sleepPerf = sleep.performance != null ? sleep.performance / 100 : main ? main.efficiency : null;
   // Your usual night from the prior nights only (0.85 until 7 exist); today's joins after scoring.
   const sleepCentre = personalSleepCentre(f.sleepPerfs);
@@ -344,7 +346,7 @@ export function scoreRecovery(f: Fold, d: Day, sleep: SleepRow): RecoveryRow {
   else if (mainSession.stagesStatus !== "SUCCEEDED" || hrv == null) reason = "no_hrv_last_night";
   else {
     const g = hrvB
-      ? gatedRecovery({ hrv, rhr, resp, hrvBaseline: hrvB, rhrBaseline: rhrUsable, respBaseline: respUsable, sleepPerf, sleepCentre, skinTempDev })
+      ? gatedRecovery({ hrv, rhr, resp, hrvBaseline: hrvB, rhrBaseline: rhrUsable, respBaseline: respUsable, sleepPerf, sleepCentre, skinTempDev, skinTempSd })
       : { recovery: null };
     if (g.recovery == null) {
       reason = "calibrating";
@@ -354,8 +356,8 @@ export function scoreRecovery(f: Fold, d: Day, sleep: SleepRow): RecoveryRow {
       // The same Recovery from its body signals only, for the Energy Bank's start (version 20): it adds sleep
       // performance itself, so sleep counts once. Sleep is left out on purpose, so only a missing body signal pulls
       // it toward the middle (version 37).
-      withoutSleep = gatedRecovery({ hrv, rhr, resp, hrvBaseline: hrvB!, rhrBaseline: rhrUsable, respBaseline: respUsable, sleepPerf: null, skinTempDev, omit: ["sleep"] }).recovery;
-      drivers = chargeDrivers({ hrv, rhr, resp, hrvBaseline: hrvB!, rhrBaseline: rhrUsable, respBaseline: respUsable, sleepPerf, sleepCentre, skinTempDev });
+      withoutSleep = gatedRecovery({ hrv, rhr, resp, hrvBaseline: hrvB!, rhrBaseline: rhrUsable, respBaseline: respUsable, sleepPerf: null, skinTempDev, skinTempSd, omit: ["sleep"] }).recovery;
+      drivers = chargeDrivers({ hrv, rhr, resp, hrvBaseline: hrvB!, rhrBaseline: rhrUsable, respBaseline: respUsable, sleepPerf, sleepCentre, skinTempDev, skinTempSd });
     }
   }
   const terms =
@@ -506,7 +508,10 @@ export const forecastOf = (f: Fold, d: Day, rec: RecoveryRow) =>
 export function scoreStress(f: Fold, d: Day, inputs: Inputs, rec: RecoveryRow) {
   const { start, end } = d;
   const baseline = foldDaytimeBaseline(f.stillMedians);
-  const still = inputs.stillHr.get(d.day) ?? [];
+  // Without its minute steps a day's walking looks like sitting still, so none of its minutes is scored or folded
+  // (version 64). Not worn is its own reason.
+  const missing = !!d.s1.hrCount && stepsMissing(inputs.stepSeries.get(d.day) ?? [], d.dm?.steps);
+  const still = missing ? [] : (inputs.stillHr.get(d.day) ?? []);
   const st = stress({
     start,
     end,
@@ -531,6 +536,7 @@ export function scoreStress(f: Fold, d: Day, inputs: Inputs, rec: RecoveryRow) {
     latest: last < 0 ? null : { ts: start + last * 60, value: st.minutes[last]! },
     longestHigh: longestRun(st.minutes, (v) => v != null && v >= 2, start),
     referenceHr: st.referenceHr,
+    ...(missing && { stepsMissing: true as const }),
   };
   return { row, minutes: st.minutes, series: st.minutes.map((v) => (v == null ? null : round(v, 2))) };
 }
@@ -552,7 +558,7 @@ function longestRun(xs: (number | null)[], hit: (v: number | null) => boolean, s
 // ── Energy Bank ──────────────────────────────────────────────────────────────
 
 /** A day's per-minute series for its Energy Bank: Stage 1's load and Stage 2's stress, from local midnight. */
-export type BankMinutes = { load: (number | null)[]; stress: (number | null)[]; steps: (number | null)[] };
+export type BankMinutes = { load: (number | null)[]; stress: (number | null)[]; steps: (number | null)[]; stepsMissing?: boolean };
 
 /**
  * Day D's bank, from D's wake to the next main sleep (version 54): `next` is D+1 with its minutes, once its stress is
@@ -598,6 +604,8 @@ export function scoreEnergyBank(
     load,
     stress: stressMinutes,
     steps,
+    // The missing steps' number is known, only not their minutes: left out, the bank read 9 points high (version 64).
+    ...(own.stepsMissing && { unplacedSteps: { count: Math.max(0, (d.dm?.steps ?? 0) - own.steps.reduce<number>((a, v) => a + (v ?? 0), 0)), end } }),
     naps: napIntervals,
     workouts: exs.map((e) => ({ start: e.startTs, end: e.endTs, label: e.name ?? "Workout" })),
   });
@@ -623,6 +631,7 @@ export function scoreEnergyBank(
       drained,
       topDrains: eb.topDrains,
       naps: napIntervals,
+      ...((own.stepsMissing || (past && next.minutes.stepsMissing)) && { stepsMissing: true as const }),
     },
     curve: eb.curve.map(r1),
   };

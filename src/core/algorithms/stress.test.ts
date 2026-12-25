@@ -3,7 +3,7 @@ import { sigma } from "../scoring/baselines";
 import { foldableStillMedian, foldDaytimeBaseline, foldGateSigma } from "../scoring/stressBase";
 import type { BaselineState, HrSample } from "../scoring/types";
 import { energyBank, minuteLoad } from "./energyBank";
-import { demoteShortHighRuns, minuteMeanHr, rollingReference, stress, stressConfig, stressLevel, type StressInput } from "./stress";
+import { demoteShortHighRuns, minuteMeanHr, rollingReference, stress, stepsMissing, stressConfig, stressLevel, type StressInput } from "./stress";
 
 const start = 1_790_000_000 - (1_790_000_000 % 86_400); // a UTC midnight
 const N = 1440;
@@ -26,6 +26,26 @@ describe("stressLevel", () => {
     expect(stressLevel(stressConfig.z0)).toBe(1.5);
     expect(stressLevel(-50)).toBeGreaterThanOrEqual(0);
     expect(stressLevel(50)).toBeLessThanOrEqual(3);
+  });
+});
+
+describe("stepsMissing (version 64)", () => {
+  const minutes = (total: number) => [null, total / 2, 0, total / 2];
+
+  it("under 90 % of the daily total is missing; 90 % and more is not", () => {
+    expect([0, 3900, 4450].map((n) => stepsMissing(minutes(n), 5000))).toEqual([true, true, true]);
+    expect([4500, 5000, 5150].map((n) => stepsMissing(minutes(n), 5000))).toEqual([false, false, false]);
+    expect(stepsMissing([], 5000)).toBe(true);
+  });
+
+  it("a shortfall under 300 steps is a sync still catching up", () => {
+    expect(stepsMissing(minutes(0), 299)).toBe(false);
+    expect(stepsMissing(minutes(0), 300)).toBe(true);
+    expect(stepsMissing(minutes(702), 1000)).toBe(false);
+  });
+
+  it("nothing to compare without a daily total", () => {
+    expect([null, undefined, 0].map((t) => stepsMissing([], t))).toEqual([false, false, false]);
   });
 });
 

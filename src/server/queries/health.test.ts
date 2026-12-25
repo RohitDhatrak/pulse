@@ -5,7 +5,7 @@ import { dailyMetrics, dailyScores, dailyValues, healthRecords } from "../db/sch
 import { SEED_DAYS } from "../sources/seed/scenario";
 import { copyDb, ctxFor, dayAt, NOW, OPTS, seeded, USER } from "../testing";
 import { recompute, type RecoveryRow } from "../pipeline";
-import { getFitness, getHealthspan, getMonitor, vo2maxCaption } from "./health";
+import { getFitness, getHealthHub, getHealthspan, getMonitor, vo2maxCaption } from "./health";
 import { getRecovery } from "./recovery";
 import { getReport } from "./reports";
 import { getSleep } from "./sleep";
@@ -39,6 +39,17 @@ describe("getMonitor heart rhythm", () => {
     await db2.insert(healthRecords).values({ userId: USER, id: "x", kind: "ecg", ts: 1, day: today, data: { result: "SOMETHING_NEW" } });
     const x = (await getMonitor(today, ctxFor(db2))).heartRhythm.ecg.find((e) => e.id === "x")!;
     expect(x).toMatchObject({ label: "No result", tone: "neutral", avgBpm: null });
+  });
+});
+
+describe("the VO2 max reading's day", () => {
+  it("is the day it was measured, not today, on Fitness and the Health tile", async () => {
+    const db2 = await copyDb(db);
+    const old = dayAt(SEED_DAYS - 5);
+    const fitness = { reason: null, vo2max: 45, source: "daily" as const, sourceDay: old, percentile: 60, category: "good" as const, age: 37 };
+    await db2.update(dailyScores).set({ fitness }).where(and(eq(dailyScores.userId, USER), eq(dailyScores.day, today)));
+    expect((await getFitness(ctxFor(db2))).vo2.value?.sourceDay).toBe(old);
+    expect((await getHealthHub(ctxFor(db2))).fitness.value?.sourceDay).toBe(old);
   });
 });
 
@@ -79,8 +90,11 @@ describe("the sleeping heart rate and the overnight curves (SCORING_VERSION 35)"
     const vm = await getMonitor(d, ctxFor(db));
     const rhr = vm.vitals.find((v) => v.key === "restingHr")!;
     expect(rhr).toMatchObject({ label: "Sleeping heart rate", metric: { value: m.nonRemHrBpm } });
-    // The 30-night trend is non-REM heart rates only: never a mix with Google's daily value.
+    // Six months of nights, as the sheet's chart is labelled, not only the tile's last 30.
+    expect(rhr.trend.points).toHaveLength(182);
+    // The trend is non-REM heart rates only: never a mix with Google's daily value.
     const trendDays = rhr.trend.points.filter((p) => p.value !== null);
+    expect(trendDays.length).toBeGreaterThan(100);
     for (const p of trendDays.slice(-5)) expect(p.value).toBe((await metricsOn(p.day)).nonRemHrBpm);
     const rec = (await getRecovery(d, ctxFor(db))).contributors.find((c) => c.key === "rhr")!;
     expect(rec).toMatchObject({ label: "Sleeping heart rate", metric: { value: m.nonRemHrBpm } });

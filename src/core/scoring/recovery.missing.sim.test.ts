@@ -72,6 +72,7 @@ function recoveries(ns: Night[], keep: RecoveryTerm[]): number[] {
         sleepPerf: has("sleep") ? n.sleepPerf : null,
         sleepCentre: centre,
         skinTempDev: has("skin") ? skinDev : null,
+        skinTempSd: 0.25, // as Google gives it
       }).recovery;
       if (rec != null) out.push(rec);
     }

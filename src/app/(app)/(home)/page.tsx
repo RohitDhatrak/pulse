@@ -28,6 +28,7 @@ import { getHome } from "@/server/queries/home"
 import type { HomeVM, KeyStat, StressLevel } from "@/server/queries/types"
 import { pageDay, type SearchParams } from "../_lib/day"
 import { EditDashboard } from "../_lib/EditDashboard"
+import { flaggedCopy } from "../_lib/flaggedCopy"
 import { HomeInsight } from "../_lib/HomeInsight"
 import { ENERGY_INFO, STRAIN_RECOVERY_INFO, TONIGHT_INFO } from "../_lib/info"
 import { TonightPlan } from "../_lib/TonightPlan"
@@ -371,7 +372,7 @@ function JournalWeek({ vm, at }: { vm: HomeVM; at: (href: string) => string }) {
 
 function MonitorAlert({ alert, href }: { alert: NonNullable<HomeVM["monitorAlert"]>; href: string }) {
   const illness = alert.kind === "illness"
-  const names = alert.names.length > 1 ? `${alert.names.slice(0, -1).join(", ")} and ${alert.names.at(-1)}` : (alert.names[0] ?? "Some vitals")
+  const copy = flaggedCopy(alert)
   return (
     <Alert
       className={cn(
@@ -382,13 +383,13 @@ function MonitorAlert({ alert, href }: { alert: NonNullable<HomeVM["monitorAlert
     >
       {illness ? <CircleAlert className="text-recovery-red-text" strokeWidth={1.75} /> : <TriangleAlert className="text-warning" strokeWidth={1.75} />}
       <AlertTitle className="text-base leading-[22px] font-semibold text-balance">
-        {illness ? "Your body may be fighting something" : `${alert.count} vitals outside your normal range`}
+        {illness ? "Your body may be fighting something" : copy.title}
       </AlertTitle>
       <AlertDescription className="col-start-2 space-y-2 text-[15px] leading-[22px] text-pretty text-foreground-secondary md:text-pretty">
         <p>
           {illness
             ? "Several vitals moved away from your normal range together, a pattern that often comes before feeling unwell. Consider an easier day."
-            : `${names} are outside your usual range. This can be an early sign of illness or heavy strain.`}
+            : copy.body}
         </p>
         <Link
           href={href}
@@ -477,7 +478,7 @@ function StressCard({ vm, href, timeZone }: { vm: HomeVM; href: string; timeZone
         <MonitorLine
           chip={MISSING}
           chipClass="bg-secondary font-numeric text-base font-bold text-muted-foreground"
-          top={s.reason === "band_not_worn" ? "Not worn" : "No still minutes yet"}
+          top={s.reason === "no_data" ? "No still minutes yet" : reasonCopy(s.reason).short}
           topClass="text-foreground-secondary"
           bottom={vm.isToday ? "Today" : "This day"}
         />
@@ -521,6 +522,7 @@ function EnergyCard({ vm, timeZone }: { vm: HomeVM; timeZone: string }) {
                 {eb.sinceYesterday && " yesterday"}
               </p>
             </div>
+            {eb.stepsMissing && <p className={CAPTION}>Step data is missing: some stress is left out, and steps are approximate.</p>}
             <EnergyBankChart data={{ value: energySeries(eb), reason: null, provisional: false }} />
             <div className="mt-auto grid grid-cols-2 gap-3">
               <MiniStat label="Charged" value={formatValue("signedInt", eb.charged)} className="text-optimal" />

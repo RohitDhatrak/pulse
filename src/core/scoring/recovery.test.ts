@@ -21,7 +21,9 @@ import {
   type RecoveryTerm,
   satEnterZ,
   satMaxDampFraction,
-  skinTempDevScale,
+  skinTempDefaultSd,
+  skinTempMaxZ,
+  skinTempZ,
   sleepPerfCenter,
   wHRV,
   wResp,
@@ -44,7 +46,7 @@ const baseline = (mean: number, sigma: number, nValid = 14): BaselineState => ({
 
 describe("ChargeEffortRestScoringTest: Charge", () => {
   it("weight constants", () => {
-    expect([wHRV, wRHR, wSleep, wResp, wSkinTemp, skinTempDevScale]).toEqual([0.55, 0.2, 0.15, 0.05, 0.05, 1.0]);
+    expect([wHRV, wRHR, wSleep, wResp, wSkinTemp]).toEqual([0.55, 0.2, 0.15, 0.05, 0.05]);
   });
 
   const hrvBase = { mean: 60, spread: 8 };
@@ -58,6 +60,16 @@ describe("ChargeEffortRestScoringTest: Charge", () => {
   it("skin-temp deviation lowers Charge, symmetrically", () => {
     expect(chargeAt(1)).toBeLessThan(chargeAt(null));
     expect(chargeAt(1)).toBeCloseTo(chargeAt(-1), 9);
+  });
+  it("within your usual spread it costs nothing; beyond it, more with each spread, up to a cap (SCORING_VERSION 63)", () => {
+    for (const dev of [0, 0.1, -0.25, 0.25]) expect(skinTempZ(dev, 0.25)).toBe(0);
+    expect(skinTempZ(0.5, 0.25)).toBeCloseTo(-1, 9);
+    expect(skinTempZ(-0.75, 0.25)).toBeCloseTo(-2, 9);
+    expect(skinTempZ(9, 0.25)).toBe(-skinTempMaxZ);
+    // The spread: yours, 0.3 without one, never under 0.2.
+    expect(skinTempZ(0.6)).toBeCloseTo(0.6 / -skinTempDefaultSd + 1, 9);
+    expect(skinTempZ(0.6, null)).toBe(skinTempZ(0.6));
+    expect(skinTempZ(0.4, 0.05)).toBeCloseTo(-1, 9);
   });
   it("the cold-start gate is unaffected by skin temp", () => {
     const score = recovery({
@@ -225,7 +237,7 @@ describe("missing inputs (SCORING_VERSION 37)", () => {
     // SD(HRV alone) = 1. SD(all) = √(wᵀCw) / Σw with the termSd and termCorr constants.
     const w = { hrv: 0.55, rhr: 0.2, resp: 0.05, sleep: 0.15, skin: 0.05 };
     const v =
-      w.hrv ** 2 + w.rhr ** 2 + (w.resp * 0.6) ** 2 + (w.sleep * 0.4) ** 2 + (w.skin * 0.15) ** 2 +
+      w.hrv ** 2 + w.rhr ** 2 + (w.resp * 0.6) ** 2 + (w.sleep * 0.4) ** 2 + (w.skin * 0.35) ** 2 +
       2 * (w.hrv * w.rhr * 0.35 + w.hrv * w.sleep * 0.4 * 0.2 + w.rhr * w.sleep * 0.4 * 0.15);
     expect(compositeSd(["hrv"])).toBeCloseTo(1, 12);
     expect(missingInputScale(["hrv"])).toBeCloseTo(Math.sqrt(v), 12);

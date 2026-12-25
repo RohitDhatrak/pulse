@@ -28,6 +28,7 @@ import {
   ok,
   type QueryCtx,
   stressNow,
+  stressReason,
   todayOf,
   vitalReason,
   trendPoints,
@@ -101,9 +102,9 @@ export async function getHealthHub(ctx: QueryCtx): Promise<HealthHubVM> {
             },
             st.provisional,
           )
-        : none(row?.s1?.hrCount ? "no_data" : "band_not_worn"),
+        : none(stressReason(row)),
     fitness: fit.vo2.value
-      ? ok({ vo2max: fit.vo2.value.value, category: fit.vo2.value.category, percentile: fit.vo2.value.percentile, acwr: tl?.acwr ?? null, acwrTone: tl?.tone ?? null })
+      ? ok({ vo2max: fit.vo2.value.value, sourceDay: fit.vo2.value.sourceDay, category: fit.vo2.value.category, percentile: fit.vo2.value.percentile, acwr: tl?.acwr ?? null, acwrTone: tl?.tone ?? null })
       : none("no_data"),
     heartRate,
   };
@@ -333,12 +334,15 @@ const num = (v: number, dp: number, signed = false) => {
   return signed ? `${v >= 0 ? "+" : "−"}${s}` : v < 0 ? `−${s}` : s;
 };
 
-/** Health Monitor `/health/monitor` for `day` (spec §7.8). */
+/** The vital sheet's trend: 6 months, as its chart is labelled. */
+const VITAL_TREND_DAYS = 182;
+
+/** Health Monitor `/health/monitor` for `day` (spec §7.8). `preloaded`: rows for a caller that doesn't draw the trends. */
 export async function getMonitor(day: string, ctx: QueryCtx, preloaded?: Map<string, DayRow>): Promise<MonitorVM> {
   const today = todayOf(ctx);
   const isToday = day === today;
   const [rows, rhythm, measured] = await Promise.all([
-    preloaded?.has(addDays(day, -29)) ? preloaded : loadDays(ctx, addDays(day, -29), day),
+    preloaded ?? loadDays(ctx, addDays(day, 1 - VITAL_TREND_DAYS), day),
     heartRhythm(ctx, day),
     measurements(ctx, day, today),
   ]);
@@ -382,7 +386,7 @@ export async function getMonitor(day: string, ctx: QueryCtx, preloaded?: Map<str
       status,
       chip,
       trend: {
-        points: trendPoints(rows, day, v.pick, 30),
+        points: trendPoints(rows, day, v.pick, VITAL_TREND_DAYS),
         baseline: range && v.key !== "spo2" ? { mean: (range.low + range.high) / 2, sd: (range.high - range.low) / 2 } : null,
       },
       ...(v.key === "hrv" && { night: nightHrv }),
@@ -518,7 +522,7 @@ export async function getStress(day: string, ctx: QueryCtx): Promise<StressVM> {
 
   const spans = daySpansOf(row, start, exs);
   const scored = st && st.average != null;
-  const empty = row?.s1?.hrCount ? "no_data" : "band_not_worn";
+  const empty = stressReason(row);
 
   return {
     day,

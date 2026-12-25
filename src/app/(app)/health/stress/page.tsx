@@ -1,5 +1,6 @@
 import { cn } from "@/lib/utils"
 import { clock, dayLabel, durationWords, hmm } from "@/lib/format"
+import { reasonCopy } from "@/lib/reasons"
 import { getStress } from "@/server/queries/health"
 import type { StressVM } from "@/server/queries/types"
 import { StressChart } from "@/components/charts/StressChart"
@@ -146,7 +147,7 @@ export default async function StressPage({ searchParams }: PageProps<"/health/st
       }
       secondary={[
         <SectionShell key="levels" variant="card" title="Total day">
-          <MetricState metric={vm.levels} skeleton={<Skeleton className="h-24 w-full" />} renderReason={() => <EmptyState body={EMPTY} />}>
+          <MetricState metric={vm.levels} skeleton={<Skeleton className="h-24 w-full" />} renderReason={(r) => <EmptyState body={r === "no_data" ? EMPTY : `${reasonCopy(r).long}.`} />}>
             {(l) => <TotalDay l={l} day={vm.isToday ? "Today" : dayLabel(d, today)} />}
           </MetricState>
         </SectionShell>,

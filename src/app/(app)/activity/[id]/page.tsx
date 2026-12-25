@@ -134,7 +134,7 @@ function noHrCopy(reason: string | null | undefined) {
 }
 
 function HeartRateRecovery({ hrr }: { hrr: ActivityVM["hrr"] }) {
-  if (hrr.value === null) return <ReasonPlaceholder reason="insufficient_hr_data" size="md" copy="Not enough heart-rate data after the workout." />
+  if (hrr.value === null) return <ReasonPlaceholder reason="insufficient_hr_data" size="md" copy="Shows after a hard finish: 2 minutes in a row at 70% of your max heart rate within the last 5 minutes, then a minute more with the band on. A cool-down before you stop rules it out." />
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center gap-3">

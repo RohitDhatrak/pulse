@@ -90,6 +90,13 @@ export function fromWall(civil: string, zone: Zone): number {
   return utc - offset(utc - offset(utc));
 }
 
+/** The instant the clock shows `min` minutes past midnight on `day` (over 1440: the next day). Right on days the clocks change. */
+export function atClock(day: string, min: number, zone: Zone): number {
+  const s = Math.round(min * 60);
+  const inDay = ((s % 86_400) + 86_400) % 86_400;
+  return fromWall(`${addDays(day, Math.floor(s / 86_400))}T${new Date(inDay * 1000).toISOString().slice(11, 19)}`, zone);
+}
+
 /** Seconds `tz` is ahead of UTC at instant `s`. */
 export const utcOffsetS = (s: number, zone: Zone) => wall(s, zone).asUtc - Math.floor(s);
 

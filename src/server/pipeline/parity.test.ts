@@ -25,6 +25,8 @@
 // points down, and recovery on 12 by at most 3 through its sleep term; strain is byte-identical, the bands 52 / 93 / 25.
 // Re-recorded for SCORING_VERSION 59 (heart-rate zone 1 from 40 % of reserve): only strain moved, never down; recovery
 // and sleep are byte-identical.
+// Re-recorded for SCORING_VERSION 63 (skin temperature counts only beyond the person's usual spread): only recovery moved,
+// by 0.17 points on average (at most 1.6); 53 / 92 / 25 green, yellow and red days, from 52 / 93 / 25.
 import { expect, it } from "vitest";
 import { rows, sql } from "../db";
 import { seeded, USER } from "../testing";

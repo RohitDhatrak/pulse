@@ -723,7 +723,8 @@ The only place that branches on data state. Every metric on every screen renders
 ```ts
 type ReasonCode =
   | "calibrating" | "no_hrv_last_night" | "awaiting_sleep_sync"
-  | "insufficient_hr_data" | "band_not_worn" | "no_sleep" | "light_load" | "no_data";
+  | "insufficient_hr_data" | "band_not_worn" | "no_sleep" | "light_load"
+  | "steps_missing" | "no_data";
 type Metric<T> = {
   value: T | null;
   reason: ReasonCode | null;
@@ -1207,6 +1208,7 @@ Purpose: copy and icon for every reason code. The single source of reason copy i
 | `band_not_worn` | `Watch` | Not worn | No data: band not worn | Empty track |
 | `no_sleep` | `Moon` | Up all night | No sleep: you were up all night | Empty track. Scoring version 25: no sleep session, but the band was worn through 00:00–06:00 with heart rate above resting and steps. Sleep Performance and the night's vitals show it; Recovery shows `no_hrv_last_night`; the night counts as 0 h in sleep debt |
 | `light_load` | `Feather` | Light load | Too little training load to compare weeks | Empty track. Scoring version 27: the 28-day load averages under 30 TRIMP a day and this week isn't a jump (under 1.3 × 30), so there is no ACWR. Fitness' training-load card and Reports' training balance show it |
+| `steps_missing` | `Footprints` | Steps missing | Google has no minute-by-minute steps for part of this day, so walking can't be told apart from stress | Empty track. Scoring version 64: the day's per-minute steps add up to under 90 % of its daily total and at least 300 fewer. Every Stress surface shows it; the Energy Bank keeps its value with the caption "Step data is missing: some stress is left out, and steps are approximate." |
 | `stale_baseline` (tag) | none | tag "Baseline stale" | Your baseline has 14 nights or more missing. Scores firm up as new nights arrive. | The number with a "Baseline stale" tag |
 | `updated` (tag) | none | tag "Updated" | Updated after a late sync added data. | The number with an "Updated" tag |
 | `no_data` (and any unknown code) | none | -- | No data | A muted `--` |
@@ -1523,7 +1525,7 @@ Shell: `DetailShell title="Recovery" dateSwitcher={{ mode: "day" }} info={How Re
 | insight | InsightCard | body from U10, e.g. "Your HRV is above your baseline while resting heart rate and sleep are typical, which lifted Recovery today." action "See what shaped it" (scrolls to the drivers card, `#drivers`) | hidden in reason state |
 | primary | SectionShell `card` "Recovery trend" + TrendChart `colorBy="band"`, default range `m` | header "Average" | "No data in this range yet." |
 | secondary 1 | SectionShell `card` "What shaped it" (`id="drivers"`) + DriverList `recovery` | header "Lowered / Points / Raised" | "No drivers yet: Recovery needs 7 nights first." |
-| secondary 2 | SectionShell `card` "Tomorrow's forecast" + ScoreDial `stat sm` (band colour) + body | value; caption "Estimate. Based on today's strain and your recent trend." tag "Estimate" | before 14 nights: reason `calibrating` sm "Forecast starts after 14 nights." |
+| secondary 2 | SectionShell `card` "Tomorrow's forecast" + ScoreDial `stat sm` (band colour) + body | value; caption "Estimate. Based on today's Recovery and strain, your usual level and your recent sleep." tag "Estimate" | before 14 nights: reason `calibrating` sm "Forecast starts after 14 nights." |
 
 Info sheet "How Recovery works": "Recovery shows how ready your body is to take on strain, from 0 to 100%. Pulse scores it each morning from last night's heart rate variability, resting heart rate, respiratory rate, sleep performance and skin temperature, each compared with your own baseline." Then three rows with band swatches: "Green, 67-100%: your body is primed for strain." "Yellow, 34-66%: you are maintaining; moderate strain fits." "Red, 0-33%: your body needs rest." Then: "Recovery needs 7 nights of HRV before the first score and stays provisional until 14. A day without HRV or processed sleep gets no score rather than a guess."
 
@@ -1706,7 +1708,7 @@ Shell: `DetailShell title={activity name} subtitle="07:02 to 07:44"` (no date sw
 | insight | InsightCard | e.g. "You spent 31 minutes in zones 2 and 3, steady aerobic work that builds your base." | hidden when no zones |
 | primary | SectionShell `card` "Heart rate" + IntradayHrChart (window = activity ± 10 min, zones) | n/a | reason `insufficient_hr_data` |
 | secondary 1 | SectionShell `card` "Time in zones" + ZoneBars `rows` | as Strain | as Strain |
-| secondary 2 | SectionShell `card` "Heart rate recovery" + value block | value `32` + " bpm" and caption "Drop in the first 60 seconds after you stopped. Above 20 is typical for fit adults."; tone chip: ≥ 20 optimal "Good", 12-19 neutral "Typical", < 12 warning "Low" | reason `insufficient_hr_data`: "Not enough heart-rate data after the workout." |
+| secondary 2 | SectionShell `card` "Heart rate recovery" + value block | value `32` + " bpm" and caption "Drop in the first 60 seconds after you stopped. Above 20 is typical for fit adults."; tone chip: ≥ 20 optimal "Good", 12-19 neutral "Typical", < 12 warning "Low" | reason `insufficient_hr_data`: "Shows after a hard finish: 2 minutes in a row at 70% of your max heart rate within the last 5 minutes, then a minute more with the band on. A cool-down before you stop rules it out." |
 
 Phone, 390:
 
@@ -2082,14 +2084,14 @@ Shell: `DetailShell title="Health Monitor" dateSwitcher={{ mode: "day" }} info={
 | primary | SectionShell `section` "Last night's readings" + `grid grid-cols-2 gap-3` (page: `md:grid-cols-3 xl:grid-cols-5`) of KeyStatRow `tile`, each opens the vital sheet | tiles: "Respiratory rate" rpm, "Blood oxygen" %, "Resting heart rate" bpm, "Heart rate variability" ms, "Skin temp (from baseline)" °C; chips: in range "Within 16.1 - 16.9" (`Check`, optimal); high "Elevated, above 16.9" (`Triangle` up, warning); low "Low, below 16.1" (`Triangle` down, warning); SpO2 under 95 "Below 95%" (warning) | tile reason: `--` + short reason |
 | secondary | none; the 6th grid cell on phone (beside the 5th tile) holds the "About your ranges" text cell: "Resting heart rate, HRV and skin temperature use Google’s personal ranges when it has them; otherwise your range is your baseline ± 2.5 SD from earlier nights." (2.5 since scoring version 16, 2026-10-07; it was 2) (caption, `p-4`, no card) | | |
 
-Vital sheet: title = vital name; value block; chip; line "Your normal range: 16.1 - 16.9 rpm"; for HRV and blood oxygen, last night's `NightLineChart` (as on Sleep, scoring version 35); TrendChart `M` (line, baseline band, `colorBy="single"`); caption "Shaded: your normal range."
+Vital sheet: title = vital name; value block; chip; line "Your normal range: 16.1 - 16.9 rpm"; for HRV and blood oxygen, last night's `NightLineChart` (as on Sleep, scoring version 35); TrendChart `6M` (182 days; line, baseline band, `colorBy="single"`); caption "Shaded: your normal range."
 
 Resting heart rate (scoring version 35):
 - **Label and value:** once Recovery scores Fitbit's sleeping heart rate (`recovery.inputs.rhrSource === "sleep"`), the tile and sheet read "Sleeping heart rate" and show the non-REM HR.
-- **Range and trend:** that series' own range and 30-night trend, never mixed with Google's daily value.
+- **Range and trend:** that series' own range and trend, never mixed with Google's daily value.
 - **Recovery's contributor** takes the same label.
 
-Info sheet "About Health Monitor": "Health Monitor compares last night's vitals with your personal normal range: Google’s own range where it gives one, else your baseline plus or minus two and a half standard deviations. Blood oxygen also flags anything below 95%. A change in several vitals at once can be an early sign of illness. Pulse is not a medical device; if you feel unwell, talk to a doctor."
+Info sheet "About Health Monitor": "Health Monitor compares last night's vitals with your personal normal range: Google’s own range where it gives one, else your baseline plus or minus two and a half standard deviations. Blood oxygen flags only when low: below 92%, or about 2 points below your own normal. A change in several vitals at once can be an early sign of illness. Pulse is not a medical device; if you feel unwell, talk to a doctor."
 
 Phone, 390:
 
@@ -2225,7 +2227,7 @@ Shell: `DetailShell title="Fitness" info={About Fitness}` (latest values; no dat
 
 | Slot | Component | Copy | Empty / reason |
 |---|---|---|---|
-| hero | value block: `48.2` (dial-hero role) + " ml/kg/min" (stat unit) + "VO2 max" (dial-label) + category word (dial-label, coloured as §7.6); caption "From a run on Sep 21" or "Daily estimate from Fitbit" | n/a | "No VO2 max yet. Fitbit estimates it from runs and resting heart rate." |
+| hero | value block: `48.2` (dial-hero role) + " ml/kg/min" (stat unit) + "VO2 max" (dial-label) + category word (dial-label, coloured as §7.6); caption "From a run on Sep 21" or "Daily estimate from Fitbit, Sep 21" | n/a | "No VO2 max yet. Fitbit estimates it from runs and resting heart rate." |
 | summary | Card "Percentile" + TickScale `marker` 0-100 with end labels "0", "50", "100", category bands as tick colours (Poor < 20 `bg-warning/50`, Fair 20-39 `bg-warning/30`, Good 40-59 `bg-foreground-secondary/40`, Excellent 60-79 `bg-optimal/40`, Superior ≥ 80 `bg-optimal/70`) and category labels under the scale in five equal columns (caption) | caption "78th percentile for men 30-39 (FRIEND registry)." | n/a |
 | insight | none | | |
 | primary | SectionShell `card` "VO2 max trend" + TrendChart (line, default `6m`) | n/a | TrendChart empty |

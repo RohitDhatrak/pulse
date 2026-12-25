@@ -25,7 +25,7 @@ export const GLOSSARY: Term[] = [
   { term: "Sleep efficiency", id: "sleep-efficiency", metric: "sleep", definition: "Time asleep as a share of time in bed." },
   { term: "Sleep need", id: "sleep-need", metric: "sleep-planner", definition: "How much sleep you need tonight: your usual need from the last 28 nights, plus extra for a hard day and for sleep debt, minus naps." },
   { term: "Sleep Regularity Index (SRI)", id: "sri", metric: "sleep-consistency", definition: "The chance of being in the same state, asleep or awake, at the same clock time on consecutive days, scaled so 100 is an identical schedule. Pulse calls it sleep consistency." },
-  { term: "SpO2", id: "spo2", metric: "health-monitor", definition: "Blood oxygen saturation, in percent. The Health Monitor flags a night below 95% whatever your usual range." },
+  { term: "SpO2", id: "spo2", metric: "health-monitor", definition: "Blood oxygen saturation, in percent. The Health Monitor flags a night below 92%, or about 2 points below your own normal." },
   { term: "Strain", id: "strain", metric: "strain", definition: "The cardiovascular load of your day on a 0-21 scale, from minutes spent in heart-rate zones. Each point is harder to earn than the last." },
   { term: "Stress (0-3)", id: "stress", metric: "stress", definition: "How far your heart rate sits above your calm daytime level during still, awake minutes, on a 0-3 scale. It reads heart rate only, not how you feel." },
   { term: "VO2 max", id: "vo2-max", metric: "fitness", definition: "The most oxygen your body can use during exercise, in ml/kg/min: the standard measure of cardiorespiratory fitness. Google Health gives a value after runs and a daily estimate; Pulse prefers the run value." },

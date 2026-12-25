@@ -78,6 +78,7 @@ flowchart TB
 | `until` | unix seconds | `bankUntil` (version 54): the next main sleep's start, before or after midnight, at most 24 h after wake. With no next sleep synced yet while the next day is the live one, on past midnight while you are moving: to 30 minutes after the last step, and no further than the latest heart rate + 60 s. A past day with no next sleep (the band off that night) ends at its last heart rate + 60 s, or midnight. The grid runs on into the next day's minutes when `until` is past midnight. |
 | `recoveryWithoutSleep` | 0–100 | Today's Recovery from its body signals only (`recovery.withoutSleep`). Without a Recovery, the pipeline gives the Energy Bank a reason code. |
 | `sleepPerformance` | 0–100 | Last night's sleep performance (since version 58 limited on short nights, so the bank starts lower after one). |
+| `unplacedSteps` | `{ count, end }` | Steps known only from the day's total (version 64); none on a day with its minute steps. |
 | `steps` | per minute | Stage 1's `steps` series, the same minutes Stress uses (version 61). |
 | `load` | zone weight 0–5 per minute, or null | `minuteLoad(minuteMeanHr(hr, start, end), restingHR, maxHR)`, with the same resting HR and HRmax as Strain. |
 | `stress` | 0–3 per minute, or null | `stress(...).minutes`. |
@@ -116,6 +117,13 @@ The days below 15 are the training block (two sessions or long rides), the short
 - **Wake before `start`** starts the curve at minute 0. **`until` before wake** gives an empty curve, and `current` is the start level.
 - **A nap overlapping a workout** counts as a nap.
 - **Clamping** applies each minute, so a drained bank recharges from 0, not from a negative value. Drain amounts are what the level lost.
+- **Missing minute steps** (*version 64*). A day whose per-minute steps are incomplete has no Stress
+  ([stress](stress.md) § Why version 64), so its bank has no stress drain and no calm recharge. Its missing steps
+  (daily total − minute steps) are spread evenly over the minutes from wake to midnight that have no steps, zone load or nap
+  (`unplacedSteps`); they are in no drain episode, since their time is unknown. The bank keeps its value, the row is
+  marked `stepsMissing`, and Home says so. A bank that runs past midnight into such a day is marked too, without
+  spreading that day's steps. Checked by deleting the steps from 56 complete real days: the bank ends 3.6 points off on
+  average (1.9 high, 9.9 at most). Leaving the missing steps out was 9.1 off, and version 63 3.8 (13.8 at most).
 
 ## Worked examples
 

@@ -106,9 +106,13 @@ Pick one:
 
 | Option | Good for | Notes |
 |---|---|---|
-| [Cloudflare Tunnel](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/) | Reaching it from anywhere, no open ports | Route `pulse.example.com` to `http://pulse:3000` when `cloudflared` runs in Docker, or to `http://localhost:3000` with a host port (below). Sign-in rate limits use Cloudflare's client IP. |
+| [Cloudflare Tunnel](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/) | Reaching it from anywhere, no open ports | Route `pulse.example.com` to `http://pulse:3000` when `cloudflared` runs in Docker, or to `http://localhost:3000` with a host port (below). Set `CLIENT_IP_HEADER=cf-connecting-ip`, so sign-in limits count each visitor. |
 | [Tailscale Serve](https://tailscale.com/kb/1312/serve) | Your devices only | `https://<machine>.<tailnet>.ts.net` works as a Google redirect URI. |
-| Caddy or nginx with Let's Encrypt | A server with a public IP | Forward `X-Forwarded-For` and `X-Forwarded-Proto`. |
+| Caddy or nginx with Let's Encrypt | A server with a public IP | Set `X-Forwarded-For` to the visitor's IP, replacing any they sent (nginx: `proxy_set_header X-Forwarded-For $remote_addr;`; Caddy does by default), and forward `X-Forwarded-Proto`. |
+
+**Sign-in limits** allow 5 attempts a minute per visitor IP, read from one header: `CLIENT_IP_HEADER` (default
+`X-Forwarded-For`). If that header has no single address, all visitors share one count. Don't expose Pulse's port to the
+internet without a proxy: a visitor could then send any address they like.
 
 Then:
 

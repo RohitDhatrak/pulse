@@ -18,6 +18,7 @@ import {
   stepsDays,
   syncState,
 } from "../../db/schema";
+import { forgetSyncedData } from "../../avatar";
 import { rereadFrom } from "../../log";
 import { readSamples, readTenths, writeSamples } from "../../samples";
 import { addUser, freshDb, USER } from "../../testing";
@@ -562,6 +563,61 @@ describe("google sync", () => {
       const core = [...LIST_TYPES, "steps", "total-calories", "time-in-heart-rate-zone"];
       expect((await setup({ failing: core }).source.pull(USER)).error).toMatchObject({ code: "INVALID_ARGUMENT" });
       expect((await setup({ failing: ["sleep", "distance", "height"] }).source.pull(USER)).error).toBeUndefined();
+    });
+  });
+
+  describe("a rate limit Google keeps up", () => {
+    it("ends the run at the first request that runs out of retries, and is reported", async () => {
+      const { source, calls, advance } = setup({ failing: ["sleep"], failStatus: 429 });
+      const r = await source.pull(USER);
+      expect(r.error).toMatchObject({ status: 429 });
+      const types = calls.map((c) => c.type);
+      expect(types.at(-1)).toBe("sleep");
+      expect(types.filter((t) => t === "sleep")).toHaveLength(5); // one request's tries, not five for each later type
+      expect(advance(0) - NOW).toBeLessThan(5 * 60_000);
+      expect((await state("sleep"))!.lastError).toContain("429");
+      expect(await state("exercise")).toBeUndefined();
+      expect((await counts()).dailyMetrics).toBeGreaterThan(0); // what arrived before it is kept
+    });
+
+    it("on the paired-devices check, before any data is asked for", async () => {
+      const { source, calls } = setup({ devices: () => json({ error: { status: "RESOURCE_EXHAUSTED" } }, 429) });
+      expect((await source.pull(USER)).error).toMatchObject({ status: 429 });
+      expect(calls).toEqual([]);
+    });
+  });
+
+  describe("another Google account connected mid-run", () => {
+    /** What the OAuth callback does: the new grant, then the wipe. */
+    const connectOther = async () => {
+      await db.update(oauthTokens).set({ googleEmail: "new@example.com", accessToken: "at2", refreshToken: "rt2" });
+      await forgetSyncedData(db, USER);
+    };
+    beforeEach(() => db.update(oauthTokens).set({ googleEmail: "old@example.com" }));
+
+    it.each(["daily-heart-rate-variability", "sleep", "heart-rate"])("during the last %s request: the run writes nothing more, and the next imports all 180 days", async (type) => {
+      let last: string | null = null;
+      const first = setup({ onRequest: (t, f) => void (t === type && f && (last = f)) });
+      await first.source.pull(USER);
+      await forgetSyncedData(db, USER);
+
+      const { source, calls } = setup({ onRequest: (t, f) => (t === type && f === last ? connectOther() : undefined) });
+      const r = await source.pull(USER);
+      expect(r.error).toBeUndefined(); // not a failure: the callback queues the new account's run
+      expect(calls.at(-1)!.type).toBe(type);
+      expect(await db.select().from(syncState)).toEqual([]);
+      expect(await counts()).toEqual({ dailyMetrics: 0, sleepSessions: 0, sleepSegments: 0, exercises: 0, hrSamples: 0, stepsMinutes: 0 });
+
+      const next = setup();
+      await next.source.pull(USER);
+      expect(lowerBound(next.calls.find((c) => c.type === type && c.filter)!.filter)).toMatch(/^2026-04-0[56]/);
+      expect(await state(type)).toMatchObject({ backfillDaysDone: 180, lastError: null });
+    });
+
+    it("the live pull writes nothing either", async () => {
+      const { source } = setup({ onRequest: connectOther });
+      await source.pullHeartRate!(USER);
+      expect((await counts()).hrSamples).toBe(0);
     });
   });
 

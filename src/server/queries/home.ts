@@ -239,6 +239,7 @@ export function energyBankVM(
       drains: eb.topDrains.map((d) => ({ label: d.label, kind: d.kind, start: ms(d.start), amount: d.amount })),
       naps: eb.naps.map((n) => ({ start: ms(n.start), end: ms(n.end) })),
       sinceYesterday,
+      stepsMissing: !!eb.stepsMissing,
     },
     eb.provisional,
   );

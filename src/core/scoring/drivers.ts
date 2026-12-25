@@ -57,6 +57,8 @@ export interface ChargeDriverArgs {
   /** Your usual sleep performance (personalSleepCentre); absent → the fixed sleepPerfCenter. */
   sleepCentre?: number | null;
   skinTempDev?: number | null;
+  /** Your night-to-night SD of skin temperature, °C (see RecoveryArgs.skinTempSd). */
+  skinTempSd?: number | null;
   /** Terms left out on purpose (version 37), passed through to the score; see RecoveryArgs.omit. */
   omit?: RecoveryTerm[];
 }

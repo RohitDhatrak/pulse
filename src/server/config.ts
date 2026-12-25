@@ -33,6 +33,11 @@ const Env = z
     COACH_LOCAL_MODEL: z.string().optional(),
     /** Tests and e2e only: a scripted coach model. Refused in production. */
     COACH_MOCK: z.stringbool().default(false),
+    /**
+     * The request header holding the visitor's IP, for the sign-in limits. Only name one your proxy or tunnel always sets
+     * itself: a header visitors can send lets them dodge the limit. Cloudflare Tunnel: `cf-connecting-ip`.
+     */
+    CLIENT_IP_HEADER: z.string().regex(/^[A-Za-z0-9-]+$/, "must be a header name like cf-connecting-ip").transform((s) => s.toLowerCase()).default("x-forwarded-for"),
     PORT: z.coerce.number().int().min(1).max(65535).default(3000),
     GOOGLE_CLIENT_ID: z.string().optional(),
     GOOGLE_CLIENT_SECRET: z.string().optional(),
@@ -95,6 +100,7 @@ export function parseConfig(env: Record<string, string | undefined>) {
     coachLocal: e.COACH_LOCAL_URL && e.COACH_LOCAL_MODEL ? { url: e.COACH_LOCAL_URL, model: e.COACH_LOCAL_MODEL } : null,
     coachMock: e.COACH_MOCK,
     supportEmail: e.SUPPORT_EMAIL ?? null,
+    clientIpHeader: e.CLIENT_IP_HEADER,
     port: e.PORT,
     avatarUrl: e.AVATAR_URL ?? null,
     android: e.ANDROID_PACKAGE_NAME && e.ANDROID_CERT_SHA256?.length ? { packageName: e.ANDROID_PACKAGE_NAME, fingerprints: e.ANDROID_CERT_SHA256 } : null,

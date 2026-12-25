@@ -26,7 +26,7 @@ import { activityKind, mergeDuplicateWorkouts } from "@/core/algorithms/workouts
 import { detectDeviceSwitch, type DeviceSwitch } from "@/core/deviceSwitch";
 import { toStrainScale } from "@/core/scoring/strain";
 import { stressLevel } from "@/lib/bands";
-import { addDays, localDay, localMidnight, type Zone } from "../time";
+import { addDays, atClock, localDay, localMidnight, type Zone } from "../time";
 import type { ActivityKind, DayPoint, Metric, MetricTag, ReasonCode, SleepPlanVM, Span, TimelineItem, TimePoint } from "./types";
 
 export type QueryCtx = {
@@ -416,11 +416,13 @@ export function planVM(ctx: QueryCtx, row: DayRow | undefined, isToday: boolean)
   if (!p) return none(isToday ? "awaiting_sleep_sync" : "no_data");
   if (p.reason !== null) return none(p.reason, p.nightsLeft);
   if (p.wakeMin == null) return none("no_data");
-  const wakeMidnight = localMidnight(p.wakeDay, ctx.timeZone);
+  // The wake by the clock, and each bedtime counted back from it, so a night the clocks change is as long as planned.
+  const { wakeMin } = p;
+  const wakeAt = atClock(p.wakeDay, wakeMin, ctx.timeZone);
   return ok({
     needMin: p.needMin,
     parts: p.parts,
-    wakeAt: ms(wakeMidnight + Math.round(p.wakeMin * 60)),
+    wakeAt: ms(wakeAt),
     weekend: p.weekend,
     plans: p.plans.map((x, i) => ({
       key: PLAN_LABELS[i][0],
@@ -428,7 +430,7 @@ export function planVM(ctx: QueryCtx, row: DayRow | undefined, isToday: boolean)
       share: x.share,
       needPct: Math.round(p.needMin > 0 ? (100 * x.sleepMin) / p.needMin : 100 * x.share),
       sleepMin: x.sleepMin,
-      bedtimeAt: ms(wakeMidnight + Math.round(x.bedtimeMin * 60)),
+      bedtimeAt: ms(wakeAt - Math.round((wakeMin - x.bedtimeMin) * 60)),
     })),
     efficiencyFloored: p.efficiencyFloored,
     capped: p.capped,
@@ -466,10 +468,13 @@ export function strainMetric(row: DayRow | undefined): Metric<number> {
   return s1?.effort != null ? ok(toStrain(s1.effort)) : none(hrReason(s1 ?? null));
 }
 
+/** Why a day has no Stress. */
+export const stressReason = (row: DayRow | undefined): ReasonCode =>
+  !row?.s1?.hrCount ? "band_not_worn" : row.stress?.stepsMissing ? "steps_missing" : "no_data";
+
 export function stressNow(row: DayRow | undefined, isToday: boolean): Metric<{ value: number; level: "low" | "medium" | "high"; at: number | null; dayAverage: boolean }> {
   const st = row?.stress;
-  if (!row?.s1 || row.s1.hrCount === 0) return none("band_not_worn");
-  if (!st || st.average == null) return none("no_data");
+  if (!row?.s1?.hrCount || !st || st.average == null) return none(stressReason(row));
   if (isToday && st.latest) return ok({ value: st.latest.value, level: stressLevel(st.latest.value), at: ms(st.latest.ts), dayAverage: false }, st.provisional);
   return ok({ value: st.average, level: stressLevel(st.average), at: null, dayAverage: true }, st.provisional);
 }
