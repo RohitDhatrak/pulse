@@ -44,6 +44,7 @@ function Orb({ vm, compact }: { vm: HealthspanVM; compact?: boolean }) {
       <p className={cn(CAPTION, "text-center tabular-nums")}>
         {r ? `Your age: ${formatValue("decimal1", vm.age)}` : "Healthspan needs 14 days of 10+ hours of wear while awake."}
       </p>
+      {r && vm.age < 20 && <p className={cn(CAPTION, "text-center")}>The studies behind it start at age 20, so you are compared with 20-year-olds.</p>}
       {r && vm.result.provisional && <p className={cn(CAPTION, "text-center")}>Healthspan firms up after 20 days of data.</p>}
     </div>
   )
@@ -121,7 +122,7 @@ export default async function HealthspanPage({ searchParams }: PageProps<"/healt
               format="decimal1"
               colorBy="single"
               fixedRange="6m"
-              reference={{ y: vm.age, label: "Your age" }}
+              reference={{ y: vm.age, label: "Age now" }}
             />
           ) : (
             <EmptyState body="History builds one week at a time." />

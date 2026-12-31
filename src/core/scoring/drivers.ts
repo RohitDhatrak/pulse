@@ -107,13 +107,14 @@ export function chargeDrivers(a: ChargeDriverArgs): ChargeDriver[] {
 
   if (a.sleepPerf != null) {
     const centre = a.sleepCentre ?? sleepPerfCenter;
+    const sleepPoints = points(recoveryFromStates({ ...args, sleepPerf: centre }));
     drivers.push({
       label: "SLEEP_QUALITY",
-      deltaPoints: points(recoveryFromStates({ ...args, sleepPerf: centre })),
+      deltaPoints: sleepPoints,
       value: a.sleepPerf * 100.0,
       baseline: centre * 100.0,
       unit: "PERCENT",
-      verdict: sleepVerdict(a.sleepPerf, centre),
+      verdict: sleepVerdict(a.sleepPerf, centre, sleepPoints),
     });
   }
 
@@ -178,7 +179,9 @@ export function baselineVerdict(
   return deltaPoints > 0 ? "BELOW_BASELINE_SUPPORTING" : "BELOW_BASELINE_LIMITING";
 }
 
-function sleepVerdict(sleepPerf: number, centre: number): ChargeDriverVerdict {
+function sleepVerdict(sleepPerf: number, centre: number, deltaPoints: number): ChargeDriverVerdict {
+  // 85.1 against 85.0 moves nothing: not "better than your usual" (version 75).
+  if (deltaPoints === 0) return "TYPICAL_NIGHT";
   if (sleepPerf > centre) return "STRONG_NIGHT_SUPPORTING";
   if (sleepPerf < centre) return "BELOW_GOOD_NIGHT_LIMITING";
   return "TYPICAL_NIGHT";

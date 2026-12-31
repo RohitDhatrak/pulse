@@ -28,5 +28,5 @@ export const GLOSSARY: Term[] = [
   { term: "SpO2", id: "spo2", metric: "health-monitor", definition: "Blood oxygen saturation, in percent. The Health Monitor flags a night below 92%, or about 2 points below your own normal." },
   { term: "Strain", id: "strain", metric: "strain", definition: "The cardiovascular load of your day on a 0-21 scale, from minutes spent in heart-rate zones and brisk walking below them. Each point is harder to earn than the last." },
   { term: "Stress (0-3)", id: "stress", metric: "stress", definition: "How far your heart rate sits above your calm daytime level during still, awake minutes, on a 0-3 scale. It reads heart rate only, not how you feel." },
-  { term: "VO2 max", id: "vo2-max", metric: "fitness", definition: "The most oxygen your body can use during exercise, in ml/kg/min: the standard measure of cardiorespiratory fitness. Google Health gives a value after runs and a daily estimate; Pulse prefers the run value." },
+  { term: "VO2 max", id: "vo2-max", metric: "fitness", definition: "The most oxygen your body can use during exercise, in ml/kg/min: the standard measure of cardiorespiratory fitness. Google Health gives a value after runs and a daily estimate; Pulse prefers a recent run." },
 ]

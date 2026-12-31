@@ -81,7 +81,7 @@ In the pipeline (`pipeline.test.ts`), the seed with the band off from 30 minutes
 
 ## Edge rules
 
-- **DST.** A pair is t and t + 24 h of absolute time. On the night the clocks change, it therefore compares clock times 1 h apart. The effect is small over 7 days, and it is marked with a `ponytail:` comment in the code.
+- **DST.** Since version 75 minutes are clock minutes: each day's first 12 hours count from its own noon and its last 12 back from the next one. Unchanged bedtimes score the same through a clock change (they lost 2.8 points for a week). The hour added or skipped falls at midnight.
 - **Granularity.** Wearable sessions are smoothed and contain no brief wakes. Our SRI therefore reads somewhat higher than an accelerometer SRI for the same person.
 
 ## Worked examples

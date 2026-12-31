@@ -149,7 +149,13 @@ export async function stage2(db: Db, data: Data, opts: PipelineOptions) {
   const impactsAsOf = new Map<string, TagImpact[]>();
   for (const day of days) {
     const from = addDays(day, -90);
-    const inWindow = entries.filter((e) => e.day >= from && e.day < day);
+    // An illness logged today leaves yesterday's pair out already (version 75: a day later); nothing else of today's counts.
+    const inWindow = entries.flatMap((e) => {
+      if (e.day < from || e.day > day) return [];
+      if (e.day < day) return [e];
+      const tags = Object.fromEntries(Object.entries(e.tags).filter(([t, v]) => journalImpactConfig.excludeAround.includes(t) && Number(v) > 0));
+      return Object.keys(tags).length ? [{ day, tags }] : [];
+    });
     const outWindow = f.outcomes.filter((o) => o.day > from && o.day <= day);
     // The method version is part of the key, so a new method recomputes results whose inputs did not change.
     const key = sha(JSON.stringify([journalImpactConfig.version, inWindow, outWindow]));

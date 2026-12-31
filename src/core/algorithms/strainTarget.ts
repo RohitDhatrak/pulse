@@ -52,6 +52,9 @@ export const strainTargetConfig = {
    * or not. "5 of the last 7" fired on ordinary 2–3-session weeks, whose gaps are at most 3 days.
    */
   breakDays: 5,
+  /** Version 75: with a slower rhythm, a break is this many times your usual gap between sessions, up to `maxBreakDays`. */
+  breakGapShare: 1.5,
+  maxBreakDays: 14,
   /**
    * The least the typical session can be, in TRIMP (version 48): about Strain 8, half an hour in zone 1 (a brisk walk) or a quarter
    * in zone 2. Below it the target is a starter, not your own, so it shows as an estimate and never as "returning".
@@ -113,6 +116,15 @@ export interface StrainTargetInput {
   unwell?: boolean;
 }
 
+/** Days without a session that make a break. One session a week was "returning" on 27 % of days (audit T9). */
+function breakLength(window: (number | null)[], restBelow: number): number {
+  const c = strainTargetConfig;
+  const at = window.flatMap((v, i) => (v != null && v >= restBelow ? [i] : []));
+  const gaps = at.slice(1).map((d, i) => d - at[i]).sort((a, b) => a - b);
+  if (gaps.length < 2) return c.breakDays;
+  return Math.min(c.maxBreakDays, Math.max(c.breakDays, Math.ceil(c.breakGapShare * percentile(gaps, 50))));
+}
+
 const observed = (xs: (number | null)[]) => xs.filter((v): v is number => v != null);
 
 /** ln of the Recovery multiplier before centring: piecewise linear between the anchors, flat outside. */
@@ -162,9 +174,10 @@ export function strainTarget({ priorLoad, priorRecovery, recovery, acwr, unwell 
   let hi = mid * c.width;
 
   const restBelow = c.trainingDayShare * ref;
-  const lastDays = priorLoad.slice(-c.breakDays);
+  const breakDays = breakLength(priorLoad.slice(-c.windowDays), restBelow);
+  const lastDays = priorLoad.slice(-breakDays);
   // On the starter there are no sessions of your own to be back from.
-  const onBreak = !starter && lastDays.length === c.breakDays && lastDays.every((v) => v == null || v < restBelow);
+  const onBreak = !starter && lastDays.length === breakDays && lastDays.every((v) => v == null || v < restBelow);
   let acwrRule: StrainTarget["acwrRule"] = null;
   if (acwr != null && acwr > c.acwrCapAbove) acwrRule = "capped";
   else if (onBreak) acwrRule = "returning";

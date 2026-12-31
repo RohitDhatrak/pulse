@@ -71,13 +71,15 @@ describe("buildReport", () => {
     expect(buildReport("2026-W39", rows).deltas.recovery).toBeNull(); // no previous week
   });
 
-  it("a delta against a partial previous period is not flagged: a 1-day first week gives −40 (docs/algorithms/reports.md)", () => {
+  it("no change is shown against a previous period with under 4 days: a 1-day first week gave −40 (version 75)", () => {
     // History starts on the Sunday of week 39 with one good day; week 40 is a full, ordinary week.
     const first = [row("2026-09-27", 90), ...Array.from({ length: 7 }, (_, i) => row(addDays("2026-09-28", i), 50))];
     expect(buildReport("2026-W39", first)).toMatchObject({ partial: true, days: 1 });
     const r = buildReport("2026-W40", first);
     expect(r.partial).toBe(false);
-    expect(r.deltas.recovery).toBe(-40);
+    expect(r.deltas.recovery).toBeNull();
+    const four = [...Array.from({ length: 4 }, (_, i) => row(addDays("2026-09-24", i), 90)), ...first.slice(1)];
+    expect(buildReport("2026-W40", four).deltas.recovery).toBe(-40);
   });
 
   it("months follow calendar boundaries", () => {

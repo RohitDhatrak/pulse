@@ -431,7 +431,7 @@ export type StressVM = {
 };
 
 export type FitnessVM = {
-  vo2: Metric<{ value: number; source: "run" | "daily"; sourceDay: string; percentile: number; category: string; /** Whole years: the percentile compares with this exact age (version 49), not a decade. */ age: number; sex: "male" | "female" }>;
+  vo2: Metric<{ value: number; source: "run" | "daily" | "blend"; sourceDay: string; percentile: number; category: string; /** Whole years: the percentile compares with this exact age (version 49), not a decade. */ age: number; sex: "male" | "female" }>;
   trend: Trend;
   trainingLoad: Metric<{ acwr: number; status: "detraining" | "optimal" | "pushing" | "high_risk"; tone: ChipTone }>;
   /** 90 days of CTL ("Fitness"), ATL ("Fatigue") and TSB ("Form"). */

@@ -60,6 +60,26 @@ export const fitnessLevelConfig = {
   minVo2max: 15,
 };
 
+/**
+ * The VO2max to show (version 75): a run's reading counts fully for `runFullDays`, then gives way to the newest daily
+ * estimate, day by day, until `maxAgeDays`. A run from 89 days ago beat yesterday's estimate, then dropped out overnight
+ * (52 to 41); and an estimate of any age was shown as current.
+ */
+export const vo2maxSourceConfig = { runFullDays: 14, maxAgeDays: 90 };
+type Reading = { value: number; day: string; /** Days ago. */ age: number };
+export function currentVo2max(run: Reading | null, daily: Reading | null): { value: number; source: "run" | "daily" | "blend"; day: string } | null {
+  const { runFullDays, maxAgeDays } = vo2maxSourceConfig;
+  const r = run && run.age < maxAgeDays ? run : null;
+  const d = daily && daily.age < maxAgeDays ? daily : null;
+  if (!r || !d) {
+    const only = r ?? d;
+    return only && { value: only.value, source: r ? "run" : "daily", day: only.day };
+  }
+  const w = Math.min(1, (maxAgeDays - r.age) / (maxAgeDays - runFullDays));
+  if (w === 1) return { value: r.value, source: "run", day: r.day };
+  return { value: w * r.value + (1 - w) * d.value, source: "blend", day: r.day };
+}
+
 export type FitnessCategory = "poor" | "fair" | "good" | "excellent" | "superior";
 
 /**
@@ -91,7 +111,9 @@ export function fitnessCategory(percentile: number): FitnessCategory {
   return "poor";
 }
 
-export function fitnessLevel(vo2max: number, age: number, sex: Sex): { percentile: number; category: FitnessCategory } {
+/** Null for a VO2max or age that isn't a real number (it read as "superior", or crashed). */
+export function fitnessLevel(vo2max: number, age: number, sex: Sex): { percentile: number; category: FitnessCategory } | null {
+  if (!Number.isFinite(vo2max) || vo2max <= 0 || !Number.isFinite(age) || age < 0) return null;
   const percentile = vo2maxPercentile(vo2max, age, sex);
   return { percentile, category: fitnessCategory(percentile) };
 }

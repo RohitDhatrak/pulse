@@ -60,27 +60,46 @@ export const hardOrLateConfig = {
   lateWorkoutHours: 2,
   /** …if it lasted at least this many minutes. */
   lateWorkoutMinMin: 30,
+  /** …with at least this many minutes in the heart-rate zones, when its heart rate is known (version 75). */
+  lateWorkoutZoneMin: 10,
+  /** Late workouts on this many of the 28 days before are your routine, already in the vitals' baseline (version 75). */
+  lateRoutineDays: 4,
 };
+
+export type LateWorkout = { start: number; end: number; /** Minutes in zones 1–5; null without heart rate. */ zoneMin?: number | null };
+
+/** A real workout ending shortly before that night's sleep. */
+export function isLate(workouts: LateWorkout[], bedtime: number | null): boolean {
+  const c = hardOrLateConfig;
+  if (bedtime == null) return false;
+  return workouts.some(
+    (w) =>
+      w.end - w.start >= c.lateWorkoutMinMin * 60 &&
+      w.end <= bedtime &&
+      bedtime - w.end <= c.lateWorkoutHours * 3600 &&
+      (w.zoneMin == null || w.zoneMin >= c.lateWorkoutZoneMin),
+  );
+}
 
 /**
  * Whether yesterday's training explains a strained night (the illness signal's `hardOrLateWorkout`, version 23).
  * Hard: at least `hardWorkoutStrainPoints` Day Strain points above your typical session (`priorLoads`: the days
  * before), which is at least the starter session (version 74): for someone who rarely walks, one brisk walk counted as hard. Late: a logged workout of `lateWorkoutMinMin`+ minutes ending within `lateWorkoutHours` of `bedtime`.
- * Meant to be narrow, since it dampens the illness signal: an ordinary training day should not count. The late rule
- * has no intensity condition, so it fires after every evening session of 30+ minutes (docs/algorithms/health-monitor.md).
+ * Meant to be narrow, since it dampens the illness signal: an ordinary training day should not count. Since version 75
+ * a late workout needs some zone time, and doesn't count for someone who often trains late: it dampened 22 % of an evening
+ * trainer's nights (docs/algorithms/health-monitor.md).
  */
 export function hardOrLateWorkout(a: {
   load: number | null;
   priorLoads: number[];
-  workouts: { start: number; end: number }[];
+  workouts: LateWorkout[];
   /** That night's main-sleep start, unix seconds, or null. */
   bedtime: number | null;
+  /** How many of the 28 days before had a late workout. */
+  lateDaysBefore?: number;
 }): boolean {
   const c = hardOrLateConfig;
   const session = typicalSession(a.priorLoads);
   if (strainPointsAbove(a.load, session == null ? null : Math.max(session, starterSession)) >= c.hardWorkoutStrainPoints) return true;
-  if (a.bedtime == null) return false;
-  return a.workouts.some(
-    (w) => w.end - w.start >= c.lateWorkoutMinMin * 60 && w.end <= a.bedtime! && a.bedtime! - w.end <= c.lateWorkoutHours * 3600,
-  );
+  return (a.lateDaysBefore ?? 0) < c.lateRoutineDays && isLate(a.workouts, a.bedtime);
 }

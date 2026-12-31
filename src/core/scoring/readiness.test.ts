@@ -126,7 +126,7 @@ describe("ReadinessTrainingLoadTest", () => {
     expect(paired.trainingLoad.endDay).toBe("2026-01-28");
   });
 
-  it("one missing load is carried by the training model; four in a row break it; readiness never suppressed", () => {
+  it("one missing load is carried by the training model; so are four in a row (version 75); 15 break it; readiness never suppressed", () => {
     const one = evaluateWithTrainingLoad(range(28).map((i) => metric(i, i === 21 ? null : 10)));
     expect(one.readiness.level).not.toBe("insufficient");
     expect(one.trainingLoad.state).toBe("building");
@@ -134,9 +134,9 @@ describe("ReadinessTrainingLoadTest", () => {
 
     const four = evaluateWithTrainingLoad(range(28).map((i) => metric(i, i >= 18 && i <= 21 ? null : 10)));
     expect(four.readiness.level).not.toBe("insufficient");
-    expect(four.trainingLoad.state).toBe("unavailable");
-    expect(four.trainingLoad.unavailableReason).toBe("NOT_ENOUGH_CONTIGUOUS_DAYS");
-    expect(four.trainingLoad.contiguousDays).toBe(7);
+    expect(four.trainingLoad.contiguousDays).toBe(24);
+    const long = evaluateWithTrainingLoad(range(28).map((i) => metric(i, i >= 7 && i <= 21 ? null : 10)));
+    expect(long.trainingLoad.unavailableReason).toBe("NOT_ENOUGH_CONTIGUOUS_DAYS");
   });
 
   it("explicit missing today fails closed for both", () => {

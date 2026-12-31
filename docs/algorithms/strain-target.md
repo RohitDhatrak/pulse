@@ -333,6 +333,7 @@ with a low end told a person who rested on a red day that they fell short.
 | `width` | 1.25 | symmetric, about 1 Strain point |
 | `acwrCapAbove` | 1.3 | Gabbett 2016's sweet-spot edge |
 | `breakDays` | 5 | longer than an ordinary gap between sessions (≤ 3 days on the seed) |
+| `breakGapShare` / `maxBreakDays` | 1.5 × your usual gap / 14 | version 75; *tunable*: one session a week was "returning" on 27 % of days, and now is from day 11 |
 | `starterSession` | 30 TRIMP (Strain 8.1) | version 48: about half an hour in zone 1 or a quarter in zone 2, roughly a day's share of 150 moderate minutes a week; swept (§ Why version 48) |
 | `restFades` / `lightFades` | Recovery 33 → 58 / 1 → 2 starter sessions | version 67; *tunable* |
 | `illMaxStrain` | 8 | version 74; *tunable* |

@@ -240,9 +240,10 @@ export async function getHealthspan(day: string, ctx: QueryCtx): Promise<Healths
   const today = todayOf(ctx);
   const [weekStart, weekEnd] = weekOf(day);
   const [last, rows] = await Promise.all([lastStored(ctx, today), loadDays(ctx, addDays(weekEnd, -182), weekEnd)]);
-  // A finished week shows its Sunday; the current week shows last Sunday until this one ends.
+  // A finished week shows its Sunday; the current week shows last Sunday until this one ends. Before the first result it
+  // follows the latest day, so the countdown moves daily and the first Pulse Age shows when it is ready.
   const lastSunday = addDays(weekStart, -1);
-  const shown = weekEnd <= last ? weekEnd : rows.get(lastSunday)?.healthspan ? lastSunday : last;
+  const shown = weekEnd <= last ? weekEnd : rows.get(lastSunday)?.healthspan?.reason === null ? lastSunday : last;
   const hs = rows.get(shown)?.healthspan;
   const h2 = ctx.profile.heightCm ? (ctx.profile.heightCm / 100) ** 2 : null;
 
@@ -278,6 +279,8 @@ export async function getHealthspan(day: string, ctx: QueryCtx): Promise<Healths
                 ? "Counted once with heart rate zones 1-3, the larger shortfall."
                 : "Counted once with steps, the larger shortfall."
               : undefined;
+    // A typical person's shortfall still moves Pulse Age: say by how much, or the rows don't explain the total.
+    const typicalYears = c?.estimated && Math.abs(c.years) >= 0.05 ? ` That ${c.years > 0 ? "adds" : "takes off"} ${Math.abs(c.years).toFixed(1)}\u00a0years.` : "";
     const domain: [number, number] = key === "leanMass" && measured ? [target * 0.75, target * 1.25] : meta.domain;
     return {
       key,
@@ -286,7 +289,7 @@ export async function getHealthspan(day: string, ctx: QueryCtx): Promise<Healths
       metric: measured ? ok(display(measured.value), result.provisional) : none("no_data"),
       target,
       years: c ? c.years : null,
-      ...(caption && { caption }),
+      ...(caption && { caption: caption + typicalYears }),
     };
   });
 
@@ -302,7 +305,7 @@ export async function getHealthspan(day: string, ctx: QueryCtx): Promise<Healths
     weekStart,
     weekEnd,
     asOf: shown,
-    nextUpdateInDays: weekEnd > last ? Math.max(0, daysBetween(today, weekEnd)) : 0,
+    nextUpdateInDays: weekEnd > last && shown === lastSunday ? Math.max(0, daysBetween(today, weekEnd)) : 0,
     age: hs && hs.reason === null ? hs.age : fractionalYears(ctx.profile.birthDate, shown),
     result,
     insight: hs && hs.reason === null ? healthspanInsight(hs.paceOfAging, contributions) : null,
@@ -582,7 +585,7 @@ export async function getFitness(ctx: QueryCtx): Promise<FitnessVM> {
   const f = row?.fitness;
   const vo2: FitnessVM["vo2"] =
     f && f.reason === null
-      ? ok({ value: f.vo2max, source: f.source, sourceDay: f.sourceDay, percentile: f.percentile, category: f.category, age: Math.floor(f.age), sex: ctx.profile.sex }, f.source === "daily")
+      ? ok({ value: f.vo2max, source: f.source, sourceDay: f.sourceDay, percentile: f.percentile, category: f.category, age: Math.floor(f.age), sex: ctx.profile.sex }, f.source !== "run")
       : none("no_data");
   const tl = row?.trainingLoad;
   const effortDays = [...rows.values()].filter((r) => r.s1?.effort != null).length;

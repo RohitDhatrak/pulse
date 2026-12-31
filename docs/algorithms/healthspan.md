@@ -206,7 +206,9 @@ at full weight; otherwise the daily estimate at half weight.
     minutes".
 - **Provisional** with fewer than 20 days with any input; **Pace provisional** until the data spans 6 months.
 - **No result** below 5 of 9 measured inputs, or for an invalid date.
-- **Missing inputs** count as the typical profile, marked `estimated`.
+- **Missing inputs** count as the typical profile, marked `estimated`. Their row says how many years that adds or takes off.
+- **A wrong unit is left out** (version 75): lean mass needs a body fat of 3 to 70 % and an index of 8 to 35 kg/m².
+- **Under 20** the studies and the VO2max table don't reach, so a person is compared with 20-year-olds, and the page says so.
 - **The 30-day window** keeps an input's 6-month term when it has no data in the last 30 days. VO2max with runs but no
   daily estimate is calibrated against the 6-month daily mean (§ Why version 55).
 - Days after `asOf`, and days 180 or more days before it, are ignored.

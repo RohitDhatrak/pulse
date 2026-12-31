@@ -13,8 +13,8 @@ import { allNighterConfig, awakeAllNight, creditedSleepMin, hypnogramMetrics, he
 import { percentile, toStrainScale } from "@/core/scoring/strain";
 import { foldDaytimeBaseline, gateStillMedian, noStillGate } from "@/core/scoring/stressBase";
 import type { BaselineState } from "@/core/scoring/types";
-import { bankUntil, energyBank, energyBankConfig } from "@/core/algorithms/energyBank";
-import { fitnessLevel } from "@/core/algorithms/fitnessLevel";
+import { bankUntil, energyBank } from "@/core/algorithms/energyBank";
+import { currentVo2max, fitnessLevel } from "@/core/algorithms/fitnessLevel";
 import { healthMonitor, healthMonitorConfig, illnessRaised, type HealthMonitorDay, type VitalKey } from "@/core/algorithms/healthMonitor";
 import { healthspan, healthspanConfig, STRENGTH_TYPES, type HealthspanDay } from "@/core/algorithms/healthspan";
 import type { OutcomeDay } from "@/core/algorithms/journalImpact";
@@ -22,7 +22,7 @@ import type { ReportDay } from "@/core/algorithms/reports";
 import { sleepPlan } from "@/core/algorithms/sleepPlanner";
 import { nightCovered, sleepRegularityIndex, sriConsistency, sriDisplay } from "@/core/algorithms/sleepRegularity";
 import { strainTarget } from "@/core/algorithms/strainTarget";
-import { hardOrLateWorkout, seenLoad, typicalSession } from "@/core/scoring/load";
+import { hardOrLateWorkout, isLate, seenLoad, typicalSession } from "@/core/scoring/load";
 import { stepsMissing, stress, stressConfig } from "@/core/algorithms/stress";
 import { type Data, r1, round, type Segment, type Session, touching } from "./data";
 import type {
@@ -83,6 +83,8 @@ export const newFold = () => ({
   hsRows: [] as HealthspanDay[],
   outcomes: [] as OutcomeDay[],
   recoveries: [] as number[],
+  /** The day of each score in `recoveries`. */
+  recoveryDays: [] as string[],
   /** Each prior night's sleepPerf (0–1; Sleep Performance, else efficiency), oldest first, for the personal sleep
    * centre. Pushed whether or not Recovery could score that night. */
   sleepPerfs: [] as number[],
@@ -258,7 +260,6 @@ function wasAwakeAllNight(data: Data, f: Fold, d: Day): boolean {
 /** SRI over the 7 nights ending on D: noon-to-noon periods, so tonight's sleep never counts toward today. */
 function sleepRegularity(data: Data, f: Fold, day: string, tz: Zone): number | null {
   const noon = (d: string) => localMidnight(d, tz) + 12 * 3600;
-  const windowStart = noon(addDays(day, -7));
   const sessions = [];
   for (let k = -7; k <= 0; k++) {
     for (const s of data.sessionsByDay.get(addDays(day, k)) ?? []) sessions.push({ start: s.startTs, end: s.endTs });
@@ -270,8 +271,9 @@ function sleepRegularity(data: Data, f: Fold, day: string, tz: Zone): number | n
     const m = data.mainOf.get(addDays(day, k));
     if (m) mains.push({ start: m.startTs, end: m.endTs });
   }
-  const covered = Array.from({ length: 7 }, (_, k) => nightCovered(noon(addDays(day, k - 7)), noon(addDays(day, k - 6)), mains, f.awakeDays.has(addDays(day, k - 6))));
-  return sleepRegularityIndex(sessions, windowStart, covered);
+  const noons = Array.from({ length: 8 }, (_, k) => noon(addDays(day, k - 7)));
+  const covered = Array.from({ length: 7 }, (_, k) => nightCovered(noons[k], noons[k + 1], mains, f.awakeDays.has(addDays(day, k - 6))));
+  return sleepRegularityIndex(sessions, noons[0], covered, noons);
 }
 
 // ── Resting HR: which reading, against which baseline (version 35) ──
@@ -316,7 +318,8 @@ export function scoreRecovery(f: Fold, d: Day, sleep: SleepRow): RecoveryRow {
   const skinTempDev = skinDeviation(d, skinB);
   // The spread of the same baseline the deviation is from (version 63).
   const skinTempSd = dm?.tempBaselineC != null ? dm.tempSdC : skinB && isUsable(skinB) ? zSigma(skinB) : null;
-  const sleepPerf = sleep.performance != null ? sleep.performance / 100 : main ? main.efficiency : null;
+  // A session with no sleep in it is a sync artefact, not a night at 0 (version 75; it cost 41 points).
+  const sleepPerf = sleep.performance != null ? sleep.performance / 100 : main && main.asleepMin > 0 ? main.efficiency : null;
   // Your usual night from the prior nights only (0.85 until 7 exist); today's joins after scoring.
   const sleepCentre = personalSleepCentre(f.sleepPerfs);
   // Version 30: the second and later nights of an illness-ward run are held out of the baselines (folded in stage 2)
@@ -375,7 +378,10 @@ export function scoreRecovery(f: Fold, d: Day, sleep: SleepRow): RecoveryRow {
   const prev = d.cache.recovery;
   const updated = value != null && prev?.value != null && (prev.updated || terms.some((t) => !prev.terms.includes(t)));
   const hrvZ = hrv != null && hrvB && isUsable(hrvB) ? deviation(hrv, hrvB).z : null;
-  if (value != null) f.recoveries.push(value);
+  if (value != null) {
+    f.recoveries.push(value);
+    f.recoveryDays.push(d.day);
+  }
   return {
     value,
     heldBaseline,
@@ -391,7 +397,7 @@ export function scoreRecovery(f: Fold, d: Day, sleep: SleepRow): RecoveryRow {
     hrvZ,
     drivers,
     forecast: null,
-    forecastNightsLeft: Math.max(0, 14 - f.recoveries.length),
+    forecastNightsLeft: Math.max(0, 14 - recentRecoveries(f, d.day).length),
   };
 }
 
@@ -492,14 +498,18 @@ export function scorePlanner(f: Fold, d: Day, sleep: SleepRow, tz: Zone) {
   return { row, plan, tonightNeed };
 }
 
+/** Days a score stays in the forecast (version 75): after months without the band it still leaned on the old ones. */
+const forecastDays = 90;
+const recentRecoveries = (f: Fold, day: string) => f.recoveries.slice(f.recoveryDays.findIndex((d) => d > addDays(day, -forecastDays)));
+
 /**
  * Tomorrow's Recovery forecast; needs 14 scored days. Since version 38 it takes no plan: the sleep nudge comes from your
  * recent nights' Sleep Performance, not the Sleep Planner's advice (audit R9).
  */
 export const forecastOf = (f: Fold, d: Day, rec: RecoveryRow) =>
-  rec.value != null && f.recoveries.length >= 14
+  rec.value != null && recentRecoveries(f, d.day).length >= 14
     ? recoveryForecast({
-        recentCharge: f.recoveries,
+        recentCharge: recentRecoveries(f, d.day),
         illnessHeld: rec.heldBaseline,
         todayLoad: todayLoad(d),
         typicalSession: priorTypicalSession(f),
@@ -598,7 +608,7 @@ export function scoreEnergyBank(
   const steps = past ? [...pad(own.steps), ...next.minutes.steps] : own.steps;
   const napIntervals = [...d.naps, ...(past ? next.d.naps : [])]
     .filter((x) => x.start >= main.end && x.start < until)
-    .map((x) => ({ start: x.start, end: x.end }));
+    .map((x) => ({ start: x.start, end: x.end, asleepMin: data.sessions.find((s) => s.id === x.id)?.asleepMin }));
   const exs = [...(data.exercisesByDay.get(day) ?? []), ...(past ? (data.exercisesByDay.get(next.d.day) ?? []).filter((e) => e.startTs < until) : [])];
   const eb = energyBank({
     start,
@@ -606,7 +616,7 @@ export function scoreEnergyBank(
     until,
     // Sleep counts once: Recovery's body signals plus sleep performance (version 20).
     recoveryWithoutSleep: rec.withoutSleep,
-    sleepPerformance: sleep.performance ?? main.efficiency * 100,
+    sleepPerformance: sleep.performance ?? (main.asleepMin > 0 ? main.efficiency * 100 : rec.withoutSleep),
     load,
     stress: stressMinutes,
     steps,
@@ -615,15 +625,8 @@ export function scoreEnergyBank(
     naps: napIntervals,
     workouts: exs.map((e) => ({ start: e.startTs, end: e.endTs, label: e.name ?? "Workout" })),
   });
-  // Recharge earned (calm still minutes at k3, nap minutes at k4); everything else is drain.
-  // ponytail: nominal amounts, before the engine's 0–100 clamp; exact unless the bank hits a bound.
-  let charged = 0;
-  for (let m = 0; m < eb.curve.length; m++) {
-    if (eb.curve[m] == null) continue;
-    const ts = start + m * 60;
-    if (napIntervals.some((n) => ts < n.end && ts + 60 > n.start)) charged += energyBankConfig.k4;
-    else if (stressMinutes[m] != null && stressMinutes[m]! < 1) charged += energyBankConfig.k3;
-  }
+  // ponytail: `charged` is nominal, before the engine's 0–100 clamp; exact unless the bank hits a bound.
+  const { charged } = eb;
   const drained = eb.current - eb.startLevel - charged;
   return {
     row: {
@@ -636,7 +639,7 @@ export function scoreEnergyBank(
       charged,
       drained,
       topDrains: eb.topDrains,
-      naps: napIntervals,
+      naps: napIntervals.map(({ start, end }) => ({ start, end })),
       ...((own.stepsMissing || (past && next.minutes.stepsMissing)) && { stepsMissing: true as const }),
     },
     curve: eb.curve.map(r1),
@@ -649,18 +652,30 @@ export function scoreEnergyBank(
  * Whether yesterday's training explains last night (version 23): far beyond your typical session, or a workout ending
  * shortly before last night's sleep. `readinessRows` already holds today (training load is scored first).
  */
-function yesterdayHardOrLate(data: Data, f: Fold, d: Day): boolean {
+function yesterdayHardOrLate(data: Data, inputs: Inputs, f: Fold, d: Day): boolean {
   const yesterday = addDays(d.day, -1);
   const rows = f.readinessRows;
   const i = rows.findLastIndex((r) => r.day === yesterday);
   if (i < 0) return false;
+  const workoutsOn = (day: string) => {
+    const zones = new Map((inputs.cached.get(day)?.activities ?? []).map((a) => [a.id, a.hrCount ? a.zoneSeconds.reduce((x, y) => x + y, 0) / 60 : null]));
+    return (data.exercisesByDay.get(day) ?? []).map((e) => ({ start: e.startTs, end: e.endTs, zoneMin: zones.get(e.id) ?? null }));
+  };
+  let lateDaysBefore = 0;
+  for (let k = 1; k <= 28; k++) {
+    if (isLate(workoutsOn(addDays(yesterday, -k)), data.mainOf.get(addDays(yesterday, 1 - k))?.startTs ?? null)) lateDaysBefore++;
+  }
   return hardOrLateWorkout({
     load: rows[i].load ?? null,
     priorLoads: rows.slice(Math.max(0, i - 28), i).flatMap((r) => (r.load != null ? [r.load] : [])),
-    workouts: (data.exercisesByDay.get(yesterday) ?? []).map((e) => ({ start: e.startTs, end: e.endTs })),
+    workouts: workoutsOn(yesterday),
     bedtime: d.mainSession?.startTs ?? null,
+    lateDaysBefore,
   });
 }
+
+/** Nights after a day tagged travel that it explains. */
+const travelNights = 4;
 
 export function scoreHealthMonitor(data: Data, f: Fold, d: Day, inputs: Inputs, rec: RecoveryRow): HealthMonitorRow {
   const { hrv, rhr, resp, skinTempDev } = rec.inputs;
@@ -680,9 +695,10 @@ export function scoreHealthMonitor(data: Data, f: Fold, d: Day, inputs: Inputs, 
         ...healthMonitor(onSeries(f.monitorRows, rec.inputs.rhrSource), {
           alcohol: inputs.tagOn(yesterday, "alcohol"),
           sauna: inputs.tagOn(yesterday, "sauna"),
-          travelPhaseJump: inputs.tagOn(yesterday, "travel"),
+          // Jet lag lasts (version 75): with one night covered, nights 2–4 read as illness with "no travel logged".
+          travelPhaseJump: Array.from({ length: travelNights }, (_, k) => addDays(d.day, -1 - k)).some((x) => inputs.tagOn(x, "travel")),
           alreadyUnwell: inputs.tagOn(yesterday, "illness"),
-          hardOrLateWorkout: yesterdayHardOrLate(data, f, d),
+          hardOrLateWorkout: yesterdayHardOrLate(data, inputs, f, d),
         }, ranges),
       };
 }
@@ -755,20 +771,18 @@ export function scoreHealthspan(data: Data, f: Fold, d: Day, sleep: SleepRow, op
   };
 }
 
-// ── Fitness level: latest run VO2max in 90 days, else the latest daily value ──
+// ── Fitness level: the latest run VO2max, giving way to the latest daily value over 90 days (version 75) ──
 
 export function scoreFitness(f: Fold, d: Day, opts: PipelineOptions): FitnessRow {
   const age = d.age.years;
-  const cutoff = addDays(d.day, -89);
-  const run = f.hsRows.findLast((r) => r.vo2maxRun != null && r.day >= cutoff);
-  const daily = f.hsRows.findLast((r) => r.vo2maxDaily != null);
-  const pick = run
-    ? { v: run.vo2maxRun!, source: "run" as const, sourceDay: run.day }
-    : daily
-      ? { v: daily.vo2maxDaily!, source: "daily" as const, sourceDay: daily.day }
-      : null;
-  if (!pick) return { reason: "no_data" };
-  return { reason: null, vo2max: pick.v, source: pick.source, sourceDay: pick.sourceDay, age, ...fitnessLevel(pick.v, age, opts.profile.sex) };
+  const reading = (key: "vo2maxRun" | "vo2maxDaily") => {
+    const r = f.hsRows.findLast((x) => x[key] != null);
+    return r ? { value: r[key]!, day: r.day, age: (localMidnight(d.day, "UTC") - localMidnight(r.day, "UTC")) / 86_400 } : null;
+  };
+  const pick = currentVo2max(reading("vo2maxRun"), reading("vo2maxDaily"));
+  const level = pick && fitnessLevel(pick.value, age, opts.profile.sex);
+  if (!pick || !level) return { reason: "no_data" };
+  return { reason: null, vo2max: pick.value, source: pick.source, sourceDay: pick.day, age, ...level };
 }
 
 // ── Journal outcomes and the reports' day rows ───────────────────────────────

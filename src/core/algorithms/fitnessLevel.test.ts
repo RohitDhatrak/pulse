@@ -49,8 +49,8 @@ describe("fitnessCategory", () => {
   });
 
   it("fitnessLevel combines both", () => {
-    expect(fitnessLevel(49.2, 35, "male").percentile).toBeCloseTo(75, 10);
-    expect(fitnessLevel(49.2, 35, "male").category).toBe("excellent");
+    expect(fitnessLevel(49.2, 35, "male")!.percentile).toBeCloseTo(75, 10);
+    expect(fitnessLevel(49.2, 35, "male")!.category).toBe("excellent");
     expect(fitnessLevel(16.0, 45, "female")).toEqual({ percentile: 5, category: "poor" });
   });
 });

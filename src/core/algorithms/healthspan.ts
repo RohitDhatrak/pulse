@@ -110,6 +110,9 @@ const ACTIVITY_FIELD: Record<ActivityInput, "zone13Min" | "zone45Min" | "strengt
 };
 
 export const healthspanConfig = {
+  /** Plausible lean mass index (kg/m²) and body fat (%); anything else is a wrong unit and left out (version 75). */
+  ffmiRange: [8, 35] as const,
+  bodyFatRange: [3, 70] as const,
   /** Shrink on Σ ln HR for correlated inputs (*tunable*; noop VitalityEngine.kt uses 0.75). */
   overlapShrink: 0.75,
   /** Gompertz mortality-rate doubling time, years (Finch et al. 1990: about 8). */
@@ -334,7 +337,13 @@ function windowTerms(days: (HealthspanDay & { e: number })[], from: number, to: 
   plain("sri", mean(days.map((d) => d.sri)));
   const h2 = ctx.heightCm ? (ctx.heightCm / 100) ** 2 : null;
   if (h2 != null) {
-    plain("leanMass", mean(days.map((d) => (d.weightKg != null && d.bodyFatPct != null ? (d.weightKg * (1 - d.bodyFatPct / 100)) / h2 : null))));
+    // A height in metres or a body fat of 0.2 is a wrong unit, not a body: left out (version 75; it moved Pulse Age by 1.5 years).
+    const lean = (d: HealthspanDay) => {
+      if (d.weightKg == null || d.bodyFatPct == null || d.bodyFatPct < cfg.bodyFatRange[0] || d.bodyFatPct > cfg.bodyFatRange[1]) return null;
+      const ffmi = (d.weightKg * (1 - d.bodyFatPct / 100)) / h2;
+      return ffmi >= cfg.ffmiRange[0] && ffmi <= cfg.ffmiRange[1] ? ffmi : null;
+    };
+    plain("leanMass", mean(days.map(lean)));
   }
 
   // Activity: the curve per trailing 7-day window, averaged. Applying it to the 6-month mean hid a decline for months

@@ -114,7 +114,7 @@ rate is 0.1 for each of 3 metrics. That is the price of finding real effects at 
 | A minimum Δ (5 points) | Changes nothing once the interval is right: a significant Δ with SD 18 is already above 5. |
 | Adjusting each outcome by its trailing 7- or 28-day mean | Lower power, and slightly more false labels (8.1% vs 7.2% at 95%). |
 | Adjusting by weekday | Removes the weekend bias below, but also absorbs real effects of weekend habits (a true −10 reads −6.8). |
-| An effective-n correction for autocorrelation (the research review's suggestion) | Not adopted in version 2, on the claim that habits in runs gave at most 12.3% labelled and ≤ 2% clear. **That claim does not hold** (re-tested below, § Habits in runs). On the seed, Recovery's lag-1 correlation is 0.01, so the seed can't show the problem. |
+| An effective-n correction for autocorrelation (the research review's suggestion) | Not adopted in version 2, on the claim that habits in runs gave at most 12.3% labelled and ≤ 2% clear. **That claim did not hold** (§ Habits in runs), and version 3 of the method (scoring version 75) allows for runs. |
 
 ### 2. Illness distorted every other behaviour
 
@@ -241,7 +241,7 @@ differ from the stored Δ and interval. Each effect now stores `meanYes` and `me
      - illness itself is still analysed.
 5. **A rare tag** with 2 "yes" days: `not_enough_data`, with n = 2 reported.
 
-## Habits in runs: false effects when Recovery carries over (open)
+## Habits in runs: false effects when Recovery carries over (fixed in version 75)
 
 The Welch interval assumes each day is independent. Two things break that together:
 - a habit that comes in **runs** (a week of late meals, a fortnight off alcohol), so its yes days cluster in time;
@@ -266,8 +266,21 @@ Re-tested with the real `journalImpact` (2026-10-09). The setup:
 - **Independent days are fine:** 10% labelled at a 90% interval, about 1% clear, as designed.
 - **Runs inflate both tiers.** A habit in week-long runs with a lag-1 of 0.6 is called "clear" on Recovery about
   10% of the time with no real effect, against 1% intended.
-- **How large real Recovery's lag-1 is, is not known yet.** The seed's is 0.01; measure it on a real account. Until then, treat "clear" effects of habits logged in long runs with care.
-- A fix (an effective-n or block-bootstrap interval) is not implemented; this section only records the behaviour.
+- Real Recovery does carry over: about 0.4 on the one real account measured. The seed's is about 0.1.
+
+**The fix (method version 3, scoring version 75).** The variance of Δ is multiplied by how much the days are worth less than
+independent ones, and the degrees of freedom are divided by it:
+
+`inflation = max(1, Σᵢⱼ xᵢ·xⱼ·ρ^|i − j| ÷ Σ xᵢ²)`, with xᵢ a day's answer (1 or 0) minus the share of yes days.
+
+- ρ is the outcome's lag-1 correlation over neighbouring days of the window, corrected for a short series' downward bias,
+  from 0 to `maxLag1` 0.9 (`carryOver`).
+- Scattered yes days give about 1, so ordinary habits read as before. Only runs, together with carry-over, widen the interval.
+- **Results** (`journalImpact.sim.test.ts`, 300 users, the setup above, "clear" on Recovery): with no effect and runs of 7 days,
+  6.3 → 2.0 % at lag 0.4 and 10.0 → 2.0 % at 0.6. A real −15 on scattered days is found in 75 % (76 % before).
+- **The cost:** a habit that comes only in long runs needs more days before its effect is clear. That is what its days can show.
+
+**An illness logged today** (version 75) leaves yesterday's pair out the same day. It was seen a day later.
 
 ## Sources
 
@@ -279,5 +292,4 @@ Re-tested with the real `journalImpact` (2026-10-09). The setup:
   undercoverage).
 - Press WH, et al. *Numerical Recipes*, the incomplete beta function (`betacf`), and Lanczos' ln Γ.
 - Pulse's research review, `docs/research/stress-healthspan.md` (journal impact rows): it flagged the spurious-effect
-  problem and suggested a Welch t-interval. The effective-n correction it also suggested was not adopted; § Habits in
-  runs shows it is needed when habits come in runs.
+  problem and suggested a Welch t-interval and an effective-n correction, adopted in version 75 (§ Habits in runs).

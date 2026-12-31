@@ -1,4 +1,4 @@
-import type { Report } from "@/core/algorithms/reports";
+import { minPreviousValues, previousPeriod, type Report } from "@/core/algorithms/reports";
 import { and, asc, desc, eq, gt, like, lt } from "drizzle-orm";
 import { journalTags, reports } from "../db/schema";
 import { type DayRow, finite, loadDays, meanSd, none, ok, type QueryCtx, todayOf, toStrain } from "./common";
@@ -47,7 +47,7 @@ export async function getReport(period: string, ctx: QueryCtx): Promise<ReportVM
   const pattern = kind === "week" ? "____-W__" : "____-__";
   const [prev, next, rows] = await Promise.all([neighbour(ctx, pattern, period, -1), neighbour(ctx, pattern, period, 1), loadDays(ctx, r.start, r.end)]);
   const [prevReport, latestWeek, latestMonth, labels] = await Promise.all([
-    prev ? readReport(ctx, prev) : null,
+    readReport(ctx, previousPeriod(period)),
     latestReport(ctx, "week"),
     latestReport(ctx, "month"),
     tagLabels(ctx),
@@ -64,7 +64,9 @@ export async function getReport(period: string, ctx: QueryCtx): Promise<ReportVM
     direction,
   });
   const a = { ...r.averages, strain: await averageStrain(ctx, r, rows) };
-  const pa = prevReport?.averages;
+  // Against the week or month just before, never an older one, and only where it has enough days (version 75).
+  const before = prevReport?.averages;
+  const pa = before && (Object.fromEntries(Object.entries(before).map(([k, v]) => [k, r.deltas[k as keyof typeof before] == null ? null : v])) as typeof before);
   const strainDelta = a.strain != null && pa?.strain != null ? a.strain - pa.strain : null;
   const today = todayOf(ctx);
 
@@ -123,7 +125,7 @@ export async function getReport(period: string, ctx: QueryCtx): Promise<ReportVM
       stat("strain", "Day strain", a.strain, pa?.strain, undefined, "neutral"),
       stat("sleepPerf", "Sleep performance", a.sleepPerf, pa?.sleepPerf, "%", "up"),
       stat("sleepHours", "Hours of sleep", a.sleepHours, pa?.sleepHours, "h", "up"),
-      stat("consistency", "Sleep consistency", r.sleepConsistency, prevReport?.sleepConsistency, "%", "up"),
+      stat("consistency", "Sleep consistency", r.sleepConsistency, prevReport && prevReport.days >= minPreviousValues ? prevReport.sleepConsistency : null, "%", "up"),
       stat("hrv", "Heart rate variability", a.hrv, pa?.hrv, "ms", "up"),
       stat("rhr", "Resting heart rate", a.rhr, pa?.rhr, "bpm", "down"),
     ],

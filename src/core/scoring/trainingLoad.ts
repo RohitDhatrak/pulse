@@ -12,6 +12,8 @@ export interface TrainingLoadConfig {
   establishedDays: number;
   /** Longest run of days without a load that the history carries across; absent = 0 (noop: any gap restarts). */
   maxGapDays?: number;
+  /** Longer gaps inside the run, up to this many days, keep it going (version 75); see `evaluate`. */
+  carryGapDays?: number;
 }
 
 export const standardConfig: TrainingLoadConfig = {
@@ -21,6 +23,7 @@ export const standardConfig: TrainingLoadConfig = {
   minimumDays: 14,
   establishedDays: 42,
   maxGapDays: 3,
+  carryGapDays: 14,
 };
 
 const isValidConfig = (c: TrainingLoadConfig): boolean =>
@@ -133,18 +136,23 @@ export function evaluate(
 
   // Walk back day by day until more than maxGapDays in a row have no load (missing row or null load). Gap days
   // are skipped: they add no point and no EWMA step.
+  // Version 75: a longer gap inside the run, up to carryGapDays, keeps it too: 4 days without the band blanked Fitness for
+  // 13 days and restarted it. Those days count as your usual load: fitness stays, fatigue moves back towards it. A gap
+  // that is still open ends at maxGapDays.
   const maxGap = config.maxGapDays ?? 0;
+  const carryGap = maxGap === 0 ? 0 : Math.max(maxGap, config.carryGapDays ?? 0);
   const byOrdinal = new Map(parsed.map((p) => [p.ordinal, p]));
-  const ordered: { day: string; load: number }[] = [];
+  const ordered: { day: string; load: number; gapBefore: number }[] = [];
   let gap = 0;
   for (let ordinal = targetOrdinal; ordinal >= parsed[0].ordinal; ordinal--) {
     const item = byOrdinal.get(ordinal);
     if (item?.load == null) {
-      if (++gap > maxGap) break;
+      if (++gap > (ordered.length ? carryGap : maxGap)) break;
       continue;
     }
+    if (ordered.length) ordered[ordered.length - 1].gapBefore = gap;
     gap = 0;
-    ordered.push({ day: item.day, load: item.load });
+    ordered.push({ day: item.day, load: item.load, gapBefore: 0 });
   }
   ordered.reverse();
   const contiguousDays = ordered.length;
@@ -160,6 +168,7 @@ export function evaluate(
   const seedDay = ordered[config.primeDays - 1];
   const points: TrainingLoadPoint[] = [{ day: seedDay.day, load: seedDay.load, ctl: chronic, atl: acute, tsb: chronic - acute }];
   for (const item of ordered.slice(config.primeDays)) {
+    if (item.gapBefore > maxGap) acute += (1.0 - Math.exp(-item.gapBefore / config.acuteTimeConstantDays)) * (chronic - acute);
     chronic += alphaChronic * (item.load - chronic);
     acute += alphaAcute * (item.load - acute);
     points.push({ day: item.day, load: item.load, ctl: chronic, atl: acute, tsb: chronic - acute });

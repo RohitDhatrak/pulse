@@ -14,18 +14,29 @@ const MIN_PER_DAY = 1440;
  * @param sessions every sleep session (main sleep and naps), unix seconds; naps count as sleep.
  * @param windowStart unix seconds where the first day starts (the pipeline uses local noon, so days run noon to noon).
  * @param covered one flag per day: false when the day has no data (band not worn), so its pairs are skipped.
+ * @param dayStarts where each day starts and the last one ends (one more than `covered`); 24 h apart when omitted.
  */
 export function sleepRegularityIndex(
   sessions: { start: number; end: number }[],
   windowStart: number,
   covered: boolean[] = Array(sleepRegularityConfig.windowDays).fill(true),
+  dayStarts: number[] = Array.from({ length: covered.length + 1 }, (_, d) => windowStart + d * MIN_PER_DAY * 60),
 ): number | null {
-  const n = covered.length * MIN_PER_DAY;
-  const asleep = new Uint8Array(n);
-  // Minute m (starting at windowStart + 60m) is asleep when a session covers its start.
-  const minute = (ts: number) => Math.min(n, Math.max(0, Math.ceil((ts - windowStart) / 60)));
-  for (const s of sessions) asleep.fill(1, minute(s.start), minute(s.end));
-  // ponytail: t + 24 h is absolute time, so a DST night compares clock times 1 h apart; fine for a 7-day score.
+  const asleep = new Uint8Array(covered.length * MIN_PER_DAY);
+  // Clock minute m of day d is asleep when a session covers its start. Its first half counts from the day's own start and
+  // its second half back from the next one, so both stay on the clock when the clocks change that night (version 75): the
+  // same bedtimes cost 2.8 points for a week. The hour added or skipped falls at midnight.
+  const half = MIN_PER_DAY / 2;
+  const fill = (s: { start: number; end: number }, origin: number, first: number) => {
+    const at = (ts: number) => Math.min(half, Math.max(0, Math.ceil((ts - origin) / 60)));
+    asleep.fill(1, first + at(s.start), first + at(s.end));
+  };
+  for (let d = 0; d < covered.length; d++) {
+    for (const s of sessions) {
+      fill(s, dayStarts[d], d * MIN_PER_DAY);
+      fill(s, dayStarts[d + 1] - half * 60, d * MIN_PER_DAY + half);
+    }
+  }
   let same = 0;
   let pairs = 0;
   for (let d = 0; d + 1 < covered.length; d++) {

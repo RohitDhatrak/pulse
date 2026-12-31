@@ -21,12 +21,18 @@ export const energyBankConfig = {
   k2: 0.08,
   /** Recharge per calm still minute, stress < stressConfig.mediumFrom (*tunable*). */
   k3: 0.01,
-  /** Recharge per minute of a nap session, start to end, awake-in-bed minutes included (*tunable*). */
+  /** Recharge per minute asleep in a nap, spread over the nap (*tunable*; the whole session counted before version 75). */
   k4: 0.25,
+  /** Nap minutes asleep that recharge in one bank (version 75): a 3-hour sick afternoon in bed gave +45 points. */
+  maxNapAsleepMin: 90,
   /** Below this level every drain shrinks in proportion, so a low bank keeps falling but never sits at 0 (*tunable*). */
   lowFrom: 20,
   /** Drain minutes this close together join one episode (*tunable*). */
   episodeGapMin: 5,
+  /** The same for stress, whose high minutes come and go (version 75): a calm day's "top drain" was a 1-point fragment. */
+  stressGapMin: 60,
+  /** Heart-rate load this soon after a workout is that workout's (version 75), not a separate "Activity". */
+  workoutTailMin: 30,
   /** The longest a bank runs after wake without a next sleep (version 54). */
   maxHoursAwake: 24,
   /** Past midnight with no sleep synced yet, the live bank runs this long after the last step (version 54). */
@@ -98,8 +104,8 @@ export interface EnergyBankInput {
    * `end` (unix seconds) that have no steps, zone load or nap. Their drain is in no episode, since its time is unknown.
    */
   unplacedSteps?: { count: number; end: number };
-  /** Naps after wake. Their minutes recharge at k4 and nothing else applies. */
-  naps: Interval[];
+  /** Naps after wake; `asleepMin` when known, else the whole nap counts as asleep. They recharge at k4 and nothing else applies. */
+  naps: (Interval & { asleepMin?: number | null })[];
   /** Workouts, so HR load inside one is labelled with its name. */
   workouts?: (Interval & { label: string })[];
 }
@@ -121,6 +127,8 @@ export interface EnergyBankResult {
   curve: (number | null)[];
   /** The last computed level. */
   current: number;
+  /** Points earned back: naps and calm still minutes (before the 0–100 clamp). */
+  charged: number;
   /** The three biggest drain episodes, largest first. The basal drain is not listed. */
   topDrains: Drain[];
 }
@@ -146,7 +154,7 @@ export function energyBank(input: EnergyBankInput): EnergyBankResult {
   const episodes: Drain[] = [];
   const drain = (label: string, kind: Drain["kind"], ts: number, amount: number) => {
     const ep = open.get(label);
-    if (ep && ts - ep.end <= c.episodeGapMin * 60) {
+    if (ep && ts - ep.end <= (kind === "stress" ? c.stressGapMin : c.episodeGapMin) * 60) {
       ep.end = ts + 60;
       ep.amount += amount;
       return;
@@ -157,6 +165,8 @@ export function energyBank(input: EnergyBankInput): EnergyBankResult {
   };
 
   let level = startLevel;
+  let charged = 0;
+  let napLeft = c.maxNapAsleepMin;
   const until = Math.min(n, Math.ceil((input.until - start) / 60));
   const lost = input.unplacedSteps;
   const empty = (m: number) => lost != null && start + m * 60 < lost.end && !load[m] && !input.steps?.[m] && !inAny(start + m * 60, input.naps);
@@ -164,8 +174,12 @@ export function energyBank(input: EnergyBankInput): EnergyBankResult {
   for (let m = minuteOf(input.wake); m < until; m++) if (empty(m)) gaps++;
   for (let m = minuteOf(input.wake); m < until; m++) {
     const ts = start + m * 60;
-    if (inAny(ts, input.naps)) {
-      level += c.k4;
+    const nap = inAny(ts, input.naps);
+    if (nap) {
+      const asleep = Math.min(napLeft, nap.asleepMin == null ? 1 : clamp(nap.asleepMin / Math.max(1, (nap.end - nap.start) / 60), 0, 1));
+      napLeft -= asleep;
+      charged += c.k4 * asleep;
+      level += c.k4 * asleep;
     } else {
       const ease = Math.min(1, level / c.lowFrom);
       level -= c.k0 * ease;
@@ -174,7 +188,8 @@ export function energyBank(input: EnergyBankInput): EnergyBankResult {
       // Steps count only below zone 1: above it, the heart rate already has them.
       const moved = (w > 0 ? c.k1 * w : c.kStep * (input.steps?.[m] ?? 0)) * ease;
       if (moved > 0) {
-        const workout = inAny(ts, input.workouts);
+        const workout =
+          inAny(ts, input.workouts) ?? (w > 0 ? input.workouts?.find((x) => ts >= x.end && ts < x.end + c.workoutTailMin * 60) : undefined);
         drain(workout ? workout.label : "Activity", workout ? "workout" : "activity", ts, moved);
         level -= moved;
       }
@@ -184,6 +199,7 @@ export function energyBank(input: EnergyBankInput): EnergyBankResult {
         level -= c.k2 * ease;
       } else if (s != null && s < stressConfig.mediumFrom) {
         level += c.k3;
+        charged += c.k3;
       }
     }
     level = clamp(level, 0, 100);
@@ -191,5 +207,5 @@ export function energyBank(input: EnergyBankInput): EnergyBankResult {
   }
 
   const topDrains = episodes.sort((a, b) => b.amount - a.amount).slice(0, 3);
-  return { startLevel, curve, current: level, topDrains };
+  return { startLevel, curve, current: level, charged, topDrains };
 }

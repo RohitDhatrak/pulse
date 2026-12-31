@@ -41,7 +41,7 @@ describe("TrainingLoadEngineTest", () => {
     expect(evaluateDense(fill(42, 40)).state).toBe("established");
   });
 
-  it("zero is a real rest day; a missing load is a gap, and more than 3 in a row break history", () => {
+  it("zero is a real rest day; a missing load is a gap, and more than 14 in a row break history", () => {
     const loads = fill(14, 50);
     loads[13] = 0;
     const zero = evaluateDense(loads);
@@ -49,15 +49,15 @@ describe("TrainingLoadEngineTest", () => {
     expect(zero.points.at(-1)!.load).toBe(0);
     expect(zero.atl!).toBeLessThan(50);
 
-    const gap4 = (d: number) => d >= 9 && d <= 12;
-    const days: DailyLoad[] = Array.from({ length: 20 }, (_, i) => ({ day: `2026-07-${pad(i + 1)}`, load: gap4(i + 1) ? null : 50 }));
+    const gap15 = (d: number) => d >= 6 && d <= 20;
+    const days: DailyLoad[] = Array.from({ length: 28 }, (_, i) => ({ day: `2026-07-${pad(i + 1)}`, load: gap15(i + 1) ? null : 50 }));
     const missing = evaluate(days);
     expect(missing.state).toBe("unavailable");
     expect(missing.contiguousDays).toBe(8);
-    expect(missing.startDay).toBe("2026-07-13");
+    expect(missing.startDay).toBe("2026-07-21");
   });
 
-  it("missing calendar days break the suffix only past maxGapDays", () => {
+  it("missing calendar days break the suffix only past carryGapDays", () => {
     const without = (skip: (d: number) => boolean) =>
       Array.from({ length: 20 }, (_, i) => i + 1)
         .filter((d) => !skip(d))
@@ -65,9 +65,9 @@ describe("TrainingLoadEngineTest", () => {
     const carried = evaluate(without((d) => d === 15));
     expect(carried.contiguousDays).toBe(19);
     expect(carried.startDay).toBe("2026-06-01");
-    const broken = evaluate(without((d) => d >= 12 && d <= 15));
-    expect(broken.contiguousDays).toBe(5);
-    expect(broken.startDay).toBe("2026-06-16");
+    const broken = evaluate(without((d) => d >= 2 && d <= 16));
+    expect(broken.contiguousDays).toBe(4);
+    expect(broken.startDay).toBe("2026-06-17");
     expect(broken.unavailableReason).toBe("NOT_ENOUGH_CONTIGUOUS_DAYS");
   });
 
@@ -160,11 +160,24 @@ describe("gap tolerance (maxGapDays, Pulse's own)", () => {
     }
   }
 
-  it("a 4-day gap restarts the run after it", () => {
-    const r = evaluate(series(50, (i) => i >= 30 && i < 34));
-    expect(r.contiguousDays).toBe(16);
-    expect(r.startDay).toBe(iso(34));
-    expect(r.state).toBe("building");
+  it("a 4- to 14-day gap keeps fitness and moves fatigue back towards it; 15 days restart the run (version 75)", () => {
+    for (const len of [4, 14]) {
+      const r = evaluate(series(60, (i) => i >= 30 && i < 30 + len));
+      expect(r.contiguousDays).toBe(60 - len);
+      expect(r.startDay).toBe(iso(0));
+      const at = r.points.findIndex((p) => p.day === iso(30 + len));
+      const [before, after] = [r.points[at - 1], r.points[at]];
+      expect(after.ctl).toBeCloseTo(before.ctl + (1 - Math.exp(-1 / 42)) * (after.load - before.ctl), 10);
+      const rested = before.ctl + (before.atl - before.ctl) * Math.exp(-len / 7);
+      expect(after.atl).toBeCloseTo(rested + (1 - Math.exp(-1 / 7)) * (after.load - rested), 10);
+    }
+    const r = evaluate(series(60, (i) => i >= 30 && i < 45));
+    expect(r.contiguousDays).toBe(15);
+    expect(r.startDay).toBe(iso(45));
+  });
+
+  it("a long gap that is still open shows no value", () => {
+    expect(evaluate(series(40, (i) => i >= 36), iso(39)).state).toBe("unavailable");
   });
 
   it("separate short gaps are each carried (the counter resets on every observed day)", () => {

@@ -52,12 +52,16 @@ flowchart TB
    - *Since version 23* those 30 nights **skip the 3 just before last night** (`illnessSkipNights`), so a running
      illness doesn't enter its own baseline.
    - It is quiet until 14 nights in that window have RHR or HRV (17 nights of history).
+   - *Since version 75* a vital with under 14 values in the 30 nights uses 60, so someone who wears the band on 4 nights in 10
+     gets a baseline (it stayed "still learning" for good).
    - SpO2 is not one of its signals.
-   - **Confounders** dampen the score ×0.45 and mark it "suppressed": alcohol, sauna or travel logged the day before,
+   - **Confounders** dampen the score ×0.45 and mark it "suppressed": alcohol or sauna logged the day before, travel logged on any
+     of the 4 days before (*version 75*; jet lag's later nights read as illness),
      and *since version 23* **yesterday's hard or late workout**, detected by `load.hardOrLateWorkout`:
      - hard: 2+ Day Strain points over your typical session of the 28 days before, taken as at least the starter session
        (30 TRIMP, *since version 74*: one brisk walk was "hard" for someone who rarely walks);
-     - late: a logged workout of 30+ minutes ending within 2 h of last night's sleep.
+     - late: a logged workout of 30+ minutes ending within 2 h of last night's sleep, *since version 75* with 10+ minutes in
+       the heart-rate zones, and not when 4 or more of the 28 days before had one: then it is your routine, already in your baseline.
 
      It is named in the copy as "yesterday's hard or late workout", not as something you logged.
    - **An illness tag logged the day before overrides everything** (`alreadyUnwell`, from the journal's `illness`
@@ -272,9 +276,8 @@ absorbed it.
 - **On the demo data no day reaches that.** Its double-session days peak at about 1.8, and no workout ends within 2.8 h
   of bed, so on the demo data ordinary training never dampens the signal. A test moves one workout late on a copy of
   the database and checks the suppression end to end.
-- **It is narrow only for that training pattern.** The late rule has no intensity condition: every logged workout of
-  30+ minutes ending within 2 h of bed counts. Someone who trains in the evening has the signal dampened after each
-  such session. The hard rule compares with your typical session, so someone who trains rarely, or whose sessions
+- **It was narrow only for that training pattern.** Someone who trains in the evening had the signal dampened after each
+  session (22 % of nights); since version 75 a routine or easy late session doesn't count. The hard rule compares with your typical session, so someone who trains rarely, or whose sessions
   vary a lot, can pass 2 points on an ordinary-for-them day. On those nights a real illness reads "suppressed".
 
 **Also tested, and held: "flag only after two nights in a row"** (fix #16). It only pays off if Google's ranges are

@@ -81,6 +81,9 @@ export function periodBounds(period: string): { start: string; end: string } {
   return { start: `${period}-01`, end: new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10) };
 }
 
+/** The week or month just before `period`, whether or not it has data. */
+export const previousPeriod = (period: string): string => periodOf(addDays(periodBounds(period).start, -1), period.includes("W") ? "week" : "month");
+
 const periodOf = (day: string, kind: Report["kind"]) => (kind === "week" ? isoWeek(day) : day.slice(0, 7));
 
 /** Every week and month that has at least one row, oldest first, weeks before months. */
@@ -88,6 +91,9 @@ export function reportPeriods(rows: ReportDay[]): string[] {
   const days = rows.map((r) => r.day).sort();
   return [...new Set(days.map((d) => isoWeek(d))), ...new Set(days.map((d) => d.slice(0, 7)))];
 }
+
+/** A delta needs this many values of its metric in the period before (version 75): a 1-day first week gave Recovery −40. */
+export const minPreviousValues = 4;
 
 const averages = (rows: ReportDay[]) =>
   Object.fromEntries(
@@ -106,13 +112,13 @@ export function buildReport(period: string, rows: ReportDay[], impacts: TagImpac
   const { start, end } = periodBounds(period);
   const sorted = [...rows].sort((a, b) => a.day.localeCompare(b.day));
   const cur = sorted.filter((r) => r.day >= start && r.day <= end);
-  const prevPeriod = periodOf(addDays(start, -1), kind);
+  const prevPeriod = previousPeriod(period);
   const prev = sorted.filter((r) => periodOf(r.day, kind) === prevPeriod);
 
   const avg = averages(cur);
   const prevAvg = averages(prev);
   const deltas = Object.fromEntries(
-    REPORT_METRICS.map((m) => [m, avg[m] != null && prevAvg[m] != null ? avg[m] - prevAvg[m] : null]),
+    REPORT_METRICS.map((m) => [m, avg[m] != null && prevAvg[m] != null && prev.filter((r) => r[m] != null).length >= minPreviousValues ? avg[m] - prevAvg[m] : null]),
   ) as Record<ReportMetric, number | null>;
 
   const scored = cur.filter((r): r is ReportDay & { recovery: number } => r.recovery != null);

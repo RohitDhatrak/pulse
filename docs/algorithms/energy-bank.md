@@ -50,7 +50,7 @@ flowchart TB
      (before version 37 it equalled Recovery).
    - Before version 20, E₀ used the shown Recovery, so last night's sleep counted twice (see "Why version 20").
 2. **Each minute** *m* from wake until `until`:
-   - **Inside a nap:** E += k₄. Nothing else applies. A nap is the whole session, so awake minutes in bed recharge too, and there is no cap on a nap's length.
+   - **Inside a nap:** E += k₄ × the share of the nap spent asleep, until 90 minutes asleep have counted (`maxNapAsleepMin`, version 75; the whole session counted before, with no cap, so a sick afternoon in bed ended above a healthy day). Nothing else applies.
    - **Otherwise:**
      - E −= k₀, the basal drain of being awake.
      - E −= k₁ × w(m), where w(m) is the Edwards zone weight, 0–5, of the minute's mean HR (`strain.zoneWeight`, by Karvonen %HRR).
@@ -82,7 +82,7 @@ flowchart TB
 | `steps` | per minute | Stage 1's `steps` series, the same minutes Stress uses (version 61). |
 | `load` | zone weight 0–5 per minute, or null | `minuteLoad(minuteMeanHr(hr, start, end), restingHR, maxHR)`, with the same resting HR and HRmax as Strain. |
 | `stress` | 0–3 per minute, or null | `stress(...).minutes`. |
-| `naps` | `{ start, end }[]` | Non-main sleep sessions after wake: the session's start and end, so every minute in bed recharges, asleep or not. Since version 53 a session within 2 h of the night is part of it, not a nap (§ Why version 53). |
+| `naps` | `{ start, end }[]` | Non-main sleep sessions after wake: the session's start and end, and its minutes asleep (`asleepMin`; unknown counts as all asleep). Since version 53 a session within 2 h of the night is part of it, not a nap (§ Why version 53). |
 | `workouts` | `{ start, end, label }[]` | Optional; only for drain labels. |
 
 ## Constants
@@ -100,7 +100,9 @@ All of these live in `energyBankConfig`.
 | `k3` | 0.01 per calm still minute | *tunable*: 400 calm minutes give back 4 |
 | `maxHoursAwake` | 24 h | version 54: the longest a bank runs after wake |
 | `awakeAfterStepMin` | 30 min | version 54: past midnight, before a sleep syncs, the live bank runs this long after the last step |
-| `k4` | 0.25 per nap minute | *tunable*: a 30 min nap gives back 7.5, plus the 0.75 basal it skips |
+| `k4` | 0.25 per minute asleep in a nap | *tunable*: 30 minutes asleep give back 7.5, plus the basal the nap skips |
+| `maxNapAsleepMin` | 90 | version 75; *tunable*: one sleep cycle, at most 22.5 points a bank |
+| `stressGapMin` / `workoutTailMin` | 60 / 30 | version 75; *tunable*: stress minutes this close are one drain, and load this soon after a workout is the workout's |
 | `episodeGapMin` | 5 | *tunable* |
 | Stress thresholds | 1, 2 | from `stressConfig` |
 

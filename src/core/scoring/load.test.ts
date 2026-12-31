@@ -43,7 +43,14 @@ describe("hardOrLateWorkout (SCORING_VERSION 23)", () => {
     expect(late(130, 30)).toBe(false);
     expect(late(60, 25)).toBe(false);
     expect(hardOrLateWorkout({ ...base, load: 50, workouts: [w(60, 45)], bedtime: null })).toBe(false);
-    expect(hardOrLateConfig).toEqual({ hardWorkoutStrainPoints: 2, lateWorkoutHours: 2, lateWorkoutMinMin: 30 });
+    expect(hardOrLateConfig).toEqual({ hardWorkoutStrainPoints: 2, lateWorkoutHours: 2, lateWorkoutMinMin: 30, lateWorkoutZoneMin: 10, lateRoutineDays: 4 });
+  });
+
+  it("late needs some zone time, and isn't an explanation for someone who often trains late (version 75)", () => {
+    const bed = 1_790_000_000;
+    const at = (zoneMin: number | null, lateDaysBefore: number) =>
+      hardOrLateWorkout({ ...base, load: 50, workouts: [{ start: bed - 7200, end: bed - 3600, zoneMin }], bedtime: bed, lateDaysBefore });
+    expect([at(null, 0), at(10, 3), at(9, 0), at(40, 4)]).toEqual([true, true, false, false]);
   });
 });
 

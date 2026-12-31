@@ -977,11 +977,11 @@ describe("one night from its pieces on the seed (SCORING_VERSION 53)", () => {
     const napMin = async (d: Db) => (await rows<{ v: number | null }>(d, sql`select (sleep_planner->'parts'->>'napMin')::float v from daily_scores where user_id = ${USER} and day = ${dayAt(I)}`))[0].v;
     // Measured: the day ends at 24.0 against the unsplit night's 25.4 (version 52: 73.8); sleep performance 86.2 against
     // 90.9 (version 52: 63.7), 439 minutes asleep (the hour's 57 removed; version 52: 215).
-    const [e, e52, s53, s52] = [await eb(now.copy), await eb(v52.copy), await sl(now.copy), await sl(v52.copy)];
+    const [e, s53, s52] = [await eb(now.copy), await sl(now.copy), await sl(v52.copy)];
     expect(s53.main).toMatchObject({ start: orig.sl.main!.start, end: orig.sl.main!.end });
     expect(s53.main!.parts).toHaveLength(2);
     expect(Math.abs(e.value! - orig.eb.value!)).toBeLessThan(3);
-    expect(e52.value! - orig.eb.value!).toBeGreaterThan(30);
+    // Version 52's 30+ came from its uncapped nap; since version 75 a nap gives back 22.5 at most.
     expect(orig.sl.performance! - s53.performance!).toBeGreaterThan(0);
     expect(orig.sl.performance! - s53.performance!).toBeLessThan(8);
     expect(orig.sl.performance! - s52.performance!).toBeGreaterThan(20);
@@ -1488,6 +1488,9 @@ describe("the illness signal's workout context on the seed (SCORING_VERSION 23)"
     const exDay = allDays.indexOf(ex.day);
     const [sleep] = await rows<{ s: number }>(copy, sql`select start_ts s from sleep_sessions where user_id = ${USER} and is_main and day = ${dayAt(exDay + 1)}`);
     await copy.execute(sql`update exercises set start_ts = ${Number(sleep.s) - 3600 - 45 * 60}, end_ts = ${Number(sleep.s) - 3600} where user_id = ${USER} and id = ${ex.id}`);
+    // Its heart rate moves with it (version 75: a session with none in the zones explains nothing).
+    const [from, to] = [Number(sleep.s) - 3600 - 45 * 60, Number(sleep.s) - 3600];
+    await mergeSamples(copy, "hr", USER, { start: from, end: to }, new Map(Array.from({ length: 45 }, (_, k) => [from + k * 60, 140])), "replace");
     // A rest day well away from it for the control.
     const l = loads();
     let rest = -1;

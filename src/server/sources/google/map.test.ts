@@ -109,6 +109,18 @@ describe("intraday mappers", () => {
     expect([1, 2, 3].map((m) => steps.get(ts("2026-10-01T03:00:00Z") + 60 * m))).toEqual([33, 33, 34]);
     expect(steps.get(ts("2026-10-02T05:40:00Z"))).toBe(12);
   });
+
+  it("a phone's 15-minute steps are left out of an hour the band has by the minute, and used in others (version 75)", () => {
+    const p = (platform: string, from: string, to: string, count: string) => ({ dataSource: { platform }, steps: { interval: { startTime: from, endTime: to }, count } });
+    const steps = mapStepsMinutes([
+      p("FITBIT", "2026-10-01T03:00:00Z", "2026-10-01T03:01:00Z", "40"),
+      p("HEALTH_CONNECT", "2026-10-01T03:00:00Z", "2026-10-01T03:15:00Z", "300"),
+      p("HEALTH_CONNECT", "2026-10-01T05:00:00Z", "2026-10-01T05:15:00Z", "300"),
+    ]);
+    expect(steps.get(ts("2026-10-01T03:00:00Z"))).toBe(40);
+    expect(steps.get(ts("2026-10-01T03:10:00Z"))).toBeUndefined();
+    expect(steps.get(ts("2026-10-01T05:10:00Z"))).toBe(20);
+  });
 });
 
 describe("sleep", () => {

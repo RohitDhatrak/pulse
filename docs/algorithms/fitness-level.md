@@ -25,6 +25,14 @@ Fitness level places a VO2max value among people of the same sex and age (since 
    The bands are half-open, so 39.9 is Fair and 40 is Good.
 4. **The Healthspan reference**, `referenceVo2max(age, sex)`, is the 50th-percentile column (since scoring version 19; it was the 75th, see `healthspan.md`), linear between decade midpoints (25, 35 … 75), flat below 25, and past 75 continued with the 65 → 75 slope down to a floor of 15 mL/kg/min (`vo2maxAtPercentileExtended`; FRIEND has no row above 70–79). A decade step would make Pulse Age jump by about 1.5 years on a decade birthday. Since version 49 Fitness level reads the same curve, so someone exactly at the Healthspan reference is at the 50th percentile at every age.
 
+## Which VO2max (version 75)
+
+`currentVo2max`: the latest run's reading counts fully for 14 days (`runFullDays`), then gives way evenly to the newest daily
+estimate until 90 days (`maxAgeDays`). Nothing older than 90 days is shown.
+- **Before:** a run from 89 days ago beat yesterday's estimate and dropped out overnight (52 → 41), and a daily estimate of any
+  age was shown as current. Now no day moves the value by more than 0.2 for the same readings.
+- A mix shows as an estimate, dated by the run. A VO2max or age that isn't a real number gives no level (it read "superior").
+
 ## Why version 49: by exact age, not decade
 
 **The problem.** The percentile used the decade's row. Within a decade it never changed with age; on the birthday the

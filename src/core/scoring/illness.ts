@@ -14,6 +14,8 @@ export const disclaimerTail = "On-device estimate - not a diagnosis.";
 /** V5HealthSignals: trailing nights for the rolling z baseline, and the minimum before a z is trusted. */
 export const illnessBaselineWindow = 30;
 export const illnessMinBaselineNights = 14;
+/** The window for a vital with too few values in the 30 nights (version 75): people who wear the band on some nights. */
+export const illnessWideWindow = 60;
 /**
  * Nights just before last night left out of the window (SCORING_VERSION 23). Without the gap, a running illness's own
  * nights entered its baseline and the signal faded: from night 4 of a full illness only 22 % of nights read mild
@@ -157,22 +159,24 @@ function zAgainst(value: number | null | undefined, window: (number | null | und
   return (value - mean) / Math.max(Math.sqrt(variance), 1e-6);
 }
 
-const hasAnyVital = (d: IllnessDay) => d.rhr != null || d.hrv != null || d.skinTempDev != null || d.resp != null;
-
 /**
  * The illness read for the newest of `days` (oldest first), each signal z-scored against the 30 rows before it,
- * leaving out the `illnessSkipNights` rows just before it. Trusted once the RHR or HRV signal alone has 14 nights in
+ * (60 for a vital with fewer than 14 values in them), leaving out the `illnessSkipNights` rows just before it. Trusted once the RHR or HRV signal alone has 14 nights in
  * that window.
  */
 export function illnessFromDays(days: IllnessDay[], journal: Omit<IllnessContext, "baselineTrusted"> = {}): IllnessResult & { baselineTrusted: boolean } {
-  const prior = days.slice(0, Math.max(0, days.length - 1 - illnessSkipNights)).slice(-illnessBaselineWindow);
-  const withVitals = prior.filter(hasAnyVital);
-  const baselineTrusted =
-    withVitals.filter((d) => d.rhr != null).length >= illnessMinBaselineNights ||
-    withVitals.filter((d) => d.hrv != null).length >= illnessMinBaselineNights;
+  const before = days.slice(0, Math.max(0, days.length - 1 - illnessSkipNights));
+  // 30 nights when they hold enough values, else 60 (version 75): with the band on 4 nights in 10 the signal was
+  // "still learning" on 76 % of nights, for good.
+  const windowOf = (f: (d: IllnessDay) => number | null | undefined) => {
+    const near = before.slice(-illnessBaselineWindow).map(f);
+    return near.filter((v) => v != null).length >= illnessMinBaselineNights ? near : before.slice(-illnessWideWindow).map(f);
+  };
+  const enough = (f: (d: IllnessDay) => number | null | undefined) => windowOf(f).filter((v) => v != null).length >= illnessMinBaselineNights;
+  const baselineTrusted = enough((d) => d.rhr) || enough((d) => d.hrv);
 
   const latest = days.at(-1);
-  const z = (f: (d: IllnessDay) => number | null | undefined) => (latest ? zAgainst(f(latest), prior.map(f)) : null);
+  const z = (f: (d: IllnessDay) => number | null | undefined) => (latest ? zAgainst(f(latest), windowOf(f)) : null);
   const rhrZ = z((d) => d.rhr);
   const tempZ = z((d) => d.skinTempDev);
   const hrvZ = z((d) => d.hrv);

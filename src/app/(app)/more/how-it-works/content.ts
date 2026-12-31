@@ -362,7 +362,7 @@ export const SCORE_DOCS: ScoreDoc[] = [
           { term: "Steps", detail: "−0.15 for every 100\u00a0steps in minutes without heart-rate points: 8,000 cost 12." },
           { term: "High stress", detail: "−0.08 a minute." },
           { term: "Low stress, still", detail: "+0.01 a minute." },
-          { term: "Napping", detail: "+0.25 a minute, with no drain. Going back to sleep within 2\u00a0hours of waking is part of your night, not a nap." },
+          { term: "Napping", detail: "+0.25 for each minute asleep, up to 90\u00a0minutes, with no drain. Going back to sleep within 2\u00a0hours of waking is part of your night, not a nap." },
         ],
       },
       {
@@ -403,7 +403,7 @@ export const SCORE_DOCS: ScoreDoc[] = [
         title: "How it is weighted",
         paragraphs: [
           "Resting heart rate and HRV use Google’s personal ranges when Google gives them, and skin temperature uses ± 2 of Google’s 30-night standard deviation around its baseline. Otherwise, and always for respiratory rate and SpO2, a normal range is your baseline ± 2.5 of your usual night-to-night swings, built from earlier nights only. Pulse’s narrowest ranges are about ±3.1\u00a0bpm of resting heart rate, ±16% of your usual HRV, ±1.6\u00a0rpm, ±1.6\u00a0points of SpO2 and ±0.94\u00a0°C, and they are wider for your first 2\u00a0weeks. SpO2 is one-sided and compared with your own normal: 2\u00a0points below it, or below 92%, is low, and a high value is never flagged. Overnight averages run a little lower than daytime readings, so many healthy people sit at 94-96% at night. Home only mentions SpO2 when it is below 92% or 3\u00a0points below your normal.",
-          "The illness signal compares resting heart rate, HRV, skin temperature and respiratory rate with your 30\u00a0nights before. A vital fires at 2 standard deviations in the unwell direction and adds 22\u00a0points per extra deviation, up to 40. With at least 2 vitals firing, 25\u00a0points is mild and 50 is raised. If you logged alcohol, sauna or travel the day before, or had a hard or late workout, Pulse takes that as the likely cause instead. A logged illness counts from the first day.",
+          "The illness signal compares resting heart rate, HRV, skin temperature and respiratory rate with your 30\u00a0nights before. A vital fires at 2 standard deviations in the unwell direction and adds 22\u00a0points per extra deviation, up to 40. With at least 2 vitals firing, 25\u00a0points is mild and 50 is raised. If you logged alcohol or sauna the day before or travel in the last 4\u00a0days, or had a hard or unusually late workout, Pulse takes that as the likely cause instead. A logged illness counts from the first day.",
         ],
       },
       {
@@ -433,7 +433,7 @@ export const SCORE_DOCS: ScoreDoc[] = [
       {
         title: "What goes in",
         rows: [
-          { term: "VO2 max", detail: "Your latest run value from the last 90\u00a0days; otherwise Fitbit’s latest daily estimate, marked Estimate." },
+          { term: "VO2 max", detail: "Your latest run value. After 14\u00a0days it gradually gives way to Fitbit’s latest daily estimate, and after 90\u00a0days only the estimate counts. Anything but a recent run is marked Estimate." },
           { term: "Age and sex", detail: "From your profile." },
         ],
       },
@@ -512,7 +512,7 @@ export const SCORE_DOCS: ScoreDoc[] = [
       {
         title: "How it is weighted",
         paragraphs: [
-          "For each behaviour, Pulse compares the days you answered yes with the days you answered no: the difference in average next-day score. HRV shows as the change in standard deviations from your baseline. A 90% range around that difference (a Welch t-interval) shows how sure it is. Because many behaviours are compared at once, a difference only counts as clear if it also passes a false-discovery check (Benjamini\u2013Hochberg) across your behaviours. Days next to an illness are left out of every other behaviour.",
+          "For each behaviour, Pulse compares the days you answered yes with the days you answered no: the difference in average next-day score. HRV shows as the change in standard deviations from your baseline. A 90% range around that difference (a Welch t-interval) shows how sure it is; it is wider when a habit comes in runs of days, since your scores carry over from day to day. Because many behaviours are compared at once, a difference only counts as clear if it also passes a false-discovery check (Benjamini\u2013Hochberg) across your behaviours. Days next to an illness are left out of every other behaviour.",
         ],
       },
       {
@@ -637,7 +637,7 @@ export const SCORE_DOCS: ScoreDoc[] = [
       {
         title: "Limits",
         paragraphs: [
-          "It needs 14\u00a0days with load. Up to 3\u00a0days in a row without the band are skipped; a longer gap starts the run again. It settles after about 42\u00a0days. Apart from brisk walking, heart rate is its only input, so load that barely raises heart rate is missed.",
+          "It needs 14\u00a0days with load. Up to 3\u00a0days in a row without the band are skipped. Over a longer gap, up to 14\u00a0days, fitness holds and fatigue moves back towards it; past that the run starts again. It settles after about 42\u00a0days. Apart from brisk walking, heart rate is its only input, so load that barely raises heart rate is missed.",
         ],
       },
     ],

@@ -189,8 +189,14 @@ import type { StrainTarget } from "@/core/algorithms/strainTarget";
  *     range no longer jumps at the red edge, and the target gains `hold`. "Hard workout" is measured from at least the
  *     starter session. Steps are not called missing when Google's day and the profile's are in different zones. Reports'
  *     hours of sleep leave naps out. Wake times read the clock on days it changes.
+ * 75: the audit of October's remaining items. Journal impact's interval allows for Recovery carrying over between days. Energy
+ *     Bank: a nap recharges by its minutes asleep, 90 at most, and drains are whole episodes. Illness signal: travel covers
+ *     4 nights, late workouts only when they are real and unusual, and a 60-night window for part-time wearers. Fitness: a
+ *     run's VO2max gives way to daily estimates over 90 days, and a gap of up to 14 days keeps the load. Zone minutes are
+ *     credited as in Strain. Strain Target's break follows your own rhythm. Sleep regularity stays on the clock when it
+ *     changes. A session without sleep, lean mass in a wrong unit and report changes against under 4 days are left out.
  */
-export const SCORING_VERSION = 74;
+export const SCORING_VERSION = 75;
 
 export type PipelineOptions = {
   /** Whose data: every read and write is scoped to this user. */
@@ -399,7 +405,7 @@ export type HealthMonitorRow = (HealthMonitorResult & { reason: null; stale: str
 export type HealthspanRow = (HealthspanResult & { reason: null; age: number }) | { reason: ReasonCode; dataDays: number; activityDays?: number };
 
 export type FitnessRow =
-  | { reason: null; vo2max: number; source: "run" | "daily"; sourceDay: string; percentile: number; category: FitnessCategory; age: number }
+  | { reason: null; vo2max: number; /** "blend": an older run with the newest daily estimate. */ source: "run" | "daily" | "blend"; sourceDay: string; percentile: number; category: FitnessCategory; age: number }
   | { reason: ReasonCode };
 
 export type JournalImpactRow = { key: string; impacts: TagImpact[] };

@@ -2,13 +2,13 @@
 // recovery, HRV z-score and sleep performance between "yes" and "no" days over the last 90 days,
 // Δ = mean(yes) − mean(no), with a Welch t 90% interval. A difference is "clear" only when it survives a
 // Benjamini–Hochberg false-discovery correction across the behaviours of that metric, and "possible" when only its
-// own interval excludes 0. Days next to an illness are left out of every other behaviour's comparison.
+// own interval excludes 0. Since version 3 the interval allows for outcomes that carry over between days. Days next to an illness are left out of every other behaviour's comparison.
 import { mean } from "../scoring/forecast";
 import { benjaminiHochberg, studentTQuantile, studentTTwoSidedP, welchDf } from "./stats";
 
 export const journalImpactConfig = {
   /** Bumped when the method changes, so stored results computed from the same inputs are redone. */
-  version: 2,
+  version: 3,
   /** Behaviour days looked at, ending the day before `asOf` (*tunable*). */
   windowDays: 90,
   /** Minimum "yes" days and minimum "no" days (*tunable*). */
@@ -22,6 +22,8 @@ export const journalImpactConfig = {
    * tag was answered yes on D or D + 1. The tag itself is still analysed.
    */
   excludeAround: ["illness"] as readonly string[],
+  /** The most day-to-day carry-over (lag-1 correlation) the interval is widened for (version 3). */
+  maxLag1: 0.9,
 };
 
 /** One day's check-in. A tag missing from `tags` was not answered that day. Numbers > 0 count as yes. */
@@ -104,11 +106,49 @@ const addDays = (day: string, n: number) => new Date(Date.parse(`${day}T00:00:00
 
 const variance = (xs: number[], m: number) => xs.reduce((a, x) => a + (x - m) ** 2, 0) / (xs.length - 1);
 
+/** One answered day with its outcome: `t` is the day's number, for the gaps between days. */
+export type Arm = { t: number; yes: boolean };
+
+/**
+ * How much wider the difference's variance is than for independent days (version 3; audit P4), at least 1. When Recovery
+ * carries over (lag-1 `rho`) and a habit comes in runs, the yes days share one stretch of Recovery, so they count for fewer
+ * days than they are. For days i, j with centred answers x and correlation rho^|i − j|: Σ xi·xj·rho^|i − j| ÷ Σ xi².
+ */
+export function runInflation(days: Arm[], rho: number): number {
+  if (rho <= 0 || days.length < 2) return 1;
+  const share = days.filter((d) => d.yes).length / days.length;
+  const x = days.map((d) => Number(d.yes) - share);
+  const ss = x.reduce((a, v) => a + v * v, 0);
+  if (ss === 0) return 1;
+  let sum = 0;
+  for (let i = 0; i < x.length; i++) for (let j = 0; j < x.length; j++) sum += x[i] * x[j] * rho ** Math.abs(days[i].t - days[j].t);
+  return Math.max(1, sum / ss);
+}
+
+/** An outcome's lag-1 correlation over neighbouring days, corrected for the short window's downward bias, 0 to `maxLag1`. */
+export function carryOver(values: Map<number, number>): number {
+  const ts = [...values.keys()].sort((a, b) => a - b);
+  const m = mean([...values.values()]);
+  let num = 0;
+  let pairs = 0;
+  for (const t of ts) {
+    const next = values.get(t + 1);
+    if (next === undefined) continue;
+    num += (values.get(t)! - m) * (next - m);
+    pairs++;
+  }
+  const v = ts.reduce((a, t) => a + (values.get(t)! - m) ** 2, 0) / (ts.length || 1);
+  if (pairs < 10 || v === 0) return 0;
+  const r = num / pairs / v;
+  return Math.min(journalImpactConfig.maxLag1, Math.max(0, r + (1 + 3 * r) / pairs));
+}
+
 /**
  * Δ, Welch t interval and p for one tag and metric; the label is provisional ("possible" or none) until the
- * per-metric false-discovery step promotes survivors to clear.
+ * per-metric false-discovery step promotes survivors to clear. `inflation` (runInflation) widens the variance and
+ * lowers the degrees of freedom to the number of days the sample is worth.
  */
-export function welchEffect(yes: number[], no: number[]): Effect {
+export function welchEffect(yes: number[], no: number[], inflation = 1): Effect {
   const n = { nYes: yes.length, nNo: no.length };
   if (yes.length < journalImpactConfig.minDays || no.length < journalImpactConfig.minDays) {
     return { ...n, delta: null, meanYes: null, meanNo: null, ciLow: null, ciHigh: null, p: null, label: "not_enough_data" };
@@ -118,10 +158,10 @@ export function welchEffect(yes: number[], no: number[]): Effect {
   const delta = meanYes - meanNo;
   const v1 = variance(yes, meanYes) / yes.length;
   const v2 = variance(no, meanNo) / no.length;
-  const se = Math.sqrt(v1 + v2);
+  const se = Math.sqrt((v1 + v2) * inflation);
   let p: number, half: number;
   if (se > 0) {
-    const df = welchDf(v1, yes.length, v2, no.length);
+    const df = Math.max(2, welchDf(v1, yes.length, v2, no.length) / inflation);
     p = studentTTwoSidedP(delta / se, df);
     half = studentTQuantile(1 - journalImpactConfig.ciLevel, df) * se;
   } else {
@@ -163,12 +203,22 @@ export function journalImpact(entries: JournalDay[], outcomes: OutcomeDay[], asO
   }
   const values = (days: (OutcomeDay | undefined)[], m: ImpactMetric) =>
     days.map((d) => d?.[m]).filter((v): v is number => v != null);
+  const dayNo = (day: string) => Date.parse(`${day}T00:00:00Z`) / DAY_MS;
+  // Version 3: how much each outcome carries over from one day to the next, in this window.
+  const window = outcomes.filter((o) => o.day > from && o.day <= asOf);
+  const rho = Object.fromEntries(
+    IMPACT_METRICS.map((m) => [m, carryOver(new Map(window.flatMap((o) => (o[m] != null ? [[dayNo(o.day), o[m]] as const] : []))))]),
+  ) as Record<ImpactMetric, number>;
+  const inflation = (yes: (OutcomeDay | undefined)[], no: (OutcomeDay | undefined)[], m: ImpactMetric) => {
+    const arm = (days: (OutcomeDay | undefined)[], answer: boolean) => days.flatMap((d) => (d?.[m] != null ? [{ t: dayNo(d.day), yes: answer }] : []));
+    return runInflation([...arm(yes, true), ...arm(no, false)], rho[m]);
+  };
 
   const result: TagImpact[] = [...arms].map(([tag, { yes, no }]) => {
     const enough = yes.length >= minDays && no.length >= minDays;
     // Per-metric n never exceeds the tag's, so a tag below the minimum gives "not enough data" everywhere.
     const effects = Object.fromEntries(
-      IMPACT_METRICS.map((m) => [m, welchEffect(values(yes, m), values(no, m))]),
+      IMPACT_METRICS.map((m) => [m, welchEffect(values(yes, m), values(no, m), inflation(yes, no, m))]),
     ) as Record<ImpactMetric, Effect>;
     return { tag, status: enough ? "ok" : "not_enough_data", nYes: yes.length, nNo: no.length, effects };
   });

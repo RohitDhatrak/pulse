@@ -164,6 +164,7 @@ On the seed, the relation between today's Effort excess and tomorrow's surprise 
 | `levelWindow` / `levelPriorNights` | 60 / 60, toward `populationMean` 58 | Pulse v38; *tunable* |
 | `phiWindow` / `phiPrior` / `phiPriorNights` / `phiMax` | 60 / 0.3 / 10 / 0.6 | Pulse v38; *tunable* |
 | `phiIllness` | 0.6 | Pulse v38; *tunable* |
+| `forecastDays` | 90: only scores this recent count (version 75; after months without the band it leaned on the old ones) | Pulse; *tunable* |
 | `sleepRecentNights` / `minSleepNights` / `solidSleepNights` | 3 / 3 / 7 | Pulse v38; *tunable* |
 | `minBandPoints` / `thinBandPoints` / `trustedNights` | 8 / 6 / 10 | noop |
 

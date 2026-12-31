@@ -27,7 +27,7 @@ flowchart TB
   T --> L["load per calendar day (v46): trimp if ≥ 20 or ≥ 120 min awake wear (0 if too little HR); else null"]
   L --> A["ACWR through yesterday (v46) = EWMA acute (τ 7) ÷ EWMA chronic (τ 42); gates: 4 loads in 7 days, 14 in 28"]
   L --> M["Monotony = mean ÷ SD of the 7 days' loads ending yesterday, at most 10; information only (v47)"]
-  L --> F["CTL τ 42 / ATL τ 7 EWMAs; gaps ≤ 3 days skipped"]
+  L --> F["CTL τ 42 / ATL τ 7 EWMAs; gaps ≤ 14 days carried"]
   A --> B{band}
   B -->|"< 0.8"| RD["Ramping down: neutral, information only"]
   B -->|"0.8–1.3"| SS[Sweet spot: good]
@@ -133,7 +133,9 @@ flowchart TB
 
 - Both are seeded with the mean of the first 7 loads of the run.
 - **The run** walks back from today day by day. A day with no load (missing row or null) is a **gap**: no point and no
-  EWMA step. The run ends only after more than `maxGapDays` = 3 gap days in a row.
+  EWMA step. Up to `maxGapDays` = 3 gap days in a row are
+  skipped. *Since version 75* a longer gap inside the run, up to `carryGapDays` = 14, counts as your usual load: CTL holds and
+  ATL moves back towards it by e^(−gap/7). Past 14 days, or while a gap of 4+ days is still open, the run ends.
 - `contiguousDays` is the number of days with a load in the run. The state is `building` from 14 days and
   `established` from 42.
 - Before version 10, any single gap ended the run. That threw away all history and blanked the chart for 14 days.
@@ -190,7 +192,8 @@ Recovery, Effort, Sleep, Energy Bank, Stress and the Health Monitor are unchange
    - Strain Target's +10 % lift would push harder right after illness.
    - The band and its words stay. The high side is unchanged.
 3. **Fitness carried across short gaps.** A missing day is unknown, not a rest day: it neither adds load nor decays
-   it. Three days covers a weekend without the band; longer gaps restart, since the averages would be stale.
+   it. Three days covers a weekend without the band. Longer gaps restarted it until version 75 (4 days blanked the chart
+   for 13); now only gaps past 14 days do.
 
 ## Why version 27: a light load has no ratio
 
@@ -422,7 +425,7 @@ demo user, whose ratio stays the same on average (0.97). `acwrChronicFloor` and 
 | ~~`monotonyWatch`~~ | ~~2.0~~ (removed in v47: monotony raises no signal) | Foster 1998 |
 | CTL / ATL τ | 42 / 7 days | TrainingPeaks / Coggan convention |
 | `primeDays` / `minimumDays` / `establishedDays` | 7 / 14 / 42 | noop |
-| `maxGapDays` | 3 | Pulse v10 (noop: 0) |
+| `maxGapDays` / `carryGapDays` | 3 / 14 | Pulse v10 (noop: 0) / v75; *tunable* |
 | Strain Target `acwrCapAbove` | 1.3 | spec (the lift below 0.8 is removed; since v11 a cap holds the top at your typical session; it reads the ratio through yesterday) |
 
 ## Worked examples (each is a test)
@@ -459,8 +462,8 @@ demo user, whose ratio stays the same on average (0.97). `acwrChronicFloor` and 
   pass again.
 - A chronic mean of 0 (four weeks of measured rest): no ratio, and since version 27 it is a light load (`lightLoad`).
 - Rows after `today` never count, and since version 46 neither does `today`'s own load for the ratio and monotony.
-- A day with heart rate but under 20 TRIMP and 120 awake minutes is unknown (a gap), like a band-off day. More than 3
-  in a row restart Fitness's CTL/ATL run (`maxGapDays`), so someone who wears the band only in bed has no chart and no
+- A day with heart rate but under 20 TRIMP and 120 awake minutes is unknown (a gap), like a band-off day. More than 14
+  in a row restart Fitness's CTL/ATL run (`carryGapDays`), so someone who wears the band only in bed has no chart and no
   ratio rather than a wrong one.
 - A gap at the target day itself is carried: the result ends on the last day with a load.
 - A config without `maxGapDays` behaves as noop (any gap restarts). An invalid value fails closed

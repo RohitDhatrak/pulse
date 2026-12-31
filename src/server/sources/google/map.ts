@@ -209,19 +209,26 @@ export function mapNightSamples(type: "heart-rate-variability" | "oxygen-saturat
 /**
  * Steps per minute (minute-start unix second -> count), the maximum across sources: summing would
  * double-count a walk both the band and the phone saw. Only used for movement gating; daily totals
- * come from dailyRollUp. An interval longer than a minute is spread evenly over the minutes it touches.
+ * come from dailyRollUp. An interval longer than a minute is spread evenly over the minutes it touches. One longer than
+ * `COARSE_STEPS_MIN` (some phones) is left out of an hour another source has by the minute: it marked every still minute
+ * in it as walking, which hid stress.
  */
+const COARSE_STEPS_MIN = 5;
 export function mapStepsMinutes(points: unknown[]): Map<number, number> {
   const bySource = new Map<string, Map<number, number>>();
+  const fineHours = new Set<number>();
+  const coarse = new Map<string, Map<number, number>>();
   for (const p of points) {
     const start = secs(at(p, "steps.interval.startTime"));
     const end = secs(at(p, "steps.interval.endTime"));
     const n = int(at(p, "steps.count"));
     if (start === null || end === null || n === null || n <= 0 || end < start) continue;
     const source = [platform(p), at(p, "dataSource.device.displayName"), at(p, "dataSource.application.packageName")].join("|");
-    const mine = bySource.get(source) ?? bySource.set(source, new Map()).get(source)!;
     const first = Math.floor(start / 60);
     const minutes = Math.max(1, Math.ceil(end / 60) - first);
+    const into = end - start > COARSE_STEPS_MIN * 60 ? coarse : bySource;
+    if (into === bySource) for (let h = Math.floor(first / 60); h <= Math.floor((first + minutes - 1) / 60); h++) fineHours.add(h);
+    const mine = into.get(source) ?? into.set(source, new Map()).get(source)!;
     for (let i = 0; i < minutes; i++) {
       const share = Math.floor((n * (i + 1)) / minutes) - Math.floor((n * i) / minutes);
       const ts = (first + i) * 60;
@@ -231,6 +238,9 @@ export function mapStepsMinutes(points: unknown[]): Map<number, number> {
   const out = new Map<number, number>();
   for (const mine of bySource.values()) {
     for (const [ts, n] of mine) out.set(ts, Math.max(out.get(ts) ?? 0, n));
+  }
+  for (const mine of coarse.values()) {
+    for (const [ts, n] of mine) if (!fineHours.has(Math.floor(ts / 3600))) out.set(ts, Math.max(out.get(ts) ?? 0, n));
   }
   return out;
 }

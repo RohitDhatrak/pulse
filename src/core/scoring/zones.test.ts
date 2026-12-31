@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { secondsInZone, timeInZone, totalSeconds, zoneNumber, zones } from "./zones";
 
 describe("HrZonesTest", () => {
-  it("a huge positive gap is capped at the median interval", () => {
+  it("a huge positive gap counts 2 minutes, as in Strain (version 75)", () => {
     const tiz = timeInZone(
       [
         { ts: 0, bpm: 135 },
@@ -12,8 +12,14 @@ describe("HrZonesTest", () => {
       ],
       zones(60, 200),
     );
-    expect(totalSeconds(tiz)).toBeLessThan(10);
+    expect(totalSeconds(tiz)).toBeCloseTo(1 + 1 + 120 + 120, 9);
     expect(secondsInZone(tiz, 1)).toBeCloseTo(totalSeconds(tiz), 9);
+  });
+
+  it("a run sampled once a minute in a day sampled every 5 s keeps its 30 minutes (2.5 before version 75)", () => {
+    const rest = Array.from({ length: 5000 }, (_, i) => ({ ts: i * 5, bpm: 60 }));
+    const run = Array.from({ length: 30 }, (_, i) => ({ ts: 25_000 + i * 60, bpm: 135 }));
+    expect(secondsInZone(timeInZone([...rest, ...run], zones(60, 200)), 1) / 60).toBeCloseTo(30, 5);
   });
 });
 

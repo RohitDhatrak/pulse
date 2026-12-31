@@ -2,11 +2,9 @@
 // edges as Strain's Edwards zones (strain.ts) and as WHOOP's (its Healthspan white paper). Zone 1 started at 50% before
 // SCORING_VERSION 59. A zone's lower bound in bpm is
 // resting + share × (max − resting). Time-in-zone ports noop's HrZones.kt.
-// Only the edges are shared with Strain: the time crediting differs. Here a sample holds until the next one, capped
-// at the day's median sample interval; Strain (strain.ts `sampleDurationsMinutes`) caps each sample at 2 minutes.
-// When a day mixes dense and sparse sampling the minutes disagree: 30 min of 60-second samples in a day otherwise
-// sampled every 5 s counts 30 min in Strain but 2.5 min here. Healthspan's zone minutes and the zone displays use
-// this crediting.
+// Since version 75 a sample is credited as in Strain (strain.ts `sampleDurationsMinutes`): until the next one, at most
+// 2 minutes. It was capped at the day's median interval, so a run sampled more sparsely than rest counted for half.
+import { sampleDurationsMinutes } from "./strain";
 import type { HrSample } from "./types";
 
 export const ZONE_NAMES = ["Zone 1", "Zone 2", "Zone 3", "Zone 4", "Zone 5"] as const;
@@ -54,39 +52,21 @@ export function zoneNumber(set: HrZoneSet, bpm: number): number {
 }
 
 /**
- * Seconds per zone. Each sample holds until the next, capped at the median interval; the last sample gets
- * the median interval.
+ * Seconds per zone. Each sample holds until the next, at most 2 minutes, as Strain counts them.
  */
 export function timeInZone(hr: HrSample[], zoneSet: HrZoneSet): TimeInZone {
   const sorted = [...hr].sort((a, b) => a.ts - b.ts);
   const seconds = zoneSet.zones.map(() => 0);
   let below = 0.0;
   if (sorted.length === 0) return { seconds, belowZone1: 0.0 };
-  const tail = medianInterval(sorted);
+  const durations = sampleDurationsMinutes(sorted);
   for (let i = 0; i < sorted.length; i++) {
-    let dur = tail;
-    if (i < sorted.length - 1) {
-      const gap = sorted[i + 1].ts - sorted[i].ts;
-      dur = gap > 0 ? Math.min(gap, tail) : tail;
-    }
+    const dur = durations[i] * 60;
     const z = zoneNumber(zoneSet, sorted[i].bpm);
     if (z >= 1) seconds[z - 1] += dur;
     else below += dur;
   }
   return { seconds, belowZone1: below };
-}
-
-/** Median gap among plausible (0, 300 s) gaps; 1 s when there are none. */
-export function medianInterval(sorted: HrSample[]): number {
-  if (sorted.length < 2) return 1.0;
-  const gaps: number[] = [];
-  for (let i = 1; i < sorted.length; i++) {
-    const g = sorted[i].ts - sorted[i - 1].ts;
-    if (g > 0 && g < 300) gaps.push(g);
-  }
-  if (gaps.length === 0) return 1.0;
-  gaps.sort((a, b) => a - b);
-  return Math.max(gaps[Math.floor(gaps.length / 2)], 1.0);
 }
 
 export const totalSeconds = (t: TimeInZone): number => t.seconds.reduce((a, b) => a + b, 0) + t.belowZone1;

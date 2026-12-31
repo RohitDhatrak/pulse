@@ -18,9 +18,9 @@ export const metadata = { title: "Fitness" }
 
 const BODY = "text-[15px] leading-[22px] text-pretty text-foreground-secondary"
 // Both thresholds follow the pipeline: ACWR shows after 14 days with load in the last 28 (readiness `minChronic`),
-// fitness and fatigue after 14 days with load, gaps of up to 3 days allowed (training load `minimumDays`, `maxGapDays`).
+// fitness and fatigue after 14 days with load, gaps of up to 14 days allowed (training load `minimumDays`, `carryGapDays`).
 const NO_LOAD = "Training load needs 14 days of heart-rate data in the last 4 weeks."
-const NO_FFS = "Fitness, fatigue and form need 14 days of heart-rate data, with no gap longer than 3 days."
+const NO_FFS = "Fitness, fatigue and form need 14 days of heart-rate data, with no gap longer than 14 days."
 
 const INFO = {
   title: "About Fitness",
@@ -50,7 +50,7 @@ function Hero({ vo2 }: { vo2: FitnessVM["vo2"] }) {
         <span className={LABEL}>VO2 max</span>
         <span className={cn(LABEL, categoryTone(v.category))}>{categoryWord(v.category)}</span>
       </p>
-      <p className={CAPTION}>{v.source === "run" ? `From a run on ${formatDay(v.sourceDay, DAY.monthDay)}` : `Daily estimate from Fitbit, ${formatDay(v.sourceDay, DAY.monthDay)}`}</p>
+      <p className={CAPTION}>{v.source === "run" ? `From a run on ${formatDay(v.sourceDay, DAY.monthDay)}` : v.source === "blend" ? `From a run on ${formatDay(v.sourceDay, DAY.monthDay)} and newer daily estimates` : `Daily estimate from Fitbit, ${formatDay(v.sourceDay, DAY.monthDay)}`}</p>
       {vo2.provisional && <MetricTags extra={["estimate"]} />}
     </div>
   )
