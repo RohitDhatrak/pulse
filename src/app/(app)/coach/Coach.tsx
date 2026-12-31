@@ -338,7 +338,9 @@ export function Coach({ id, initial, groups, next, prefill, auto, providerLabel,
       prepareSendMessagesRequest: ({ messages, id, trigger, messageId }) => ({ body: { id, message: messages.at(-1), trigger, messageId } }),
     }),
     onError: (e) => setError(ERRORS[/\b(limit|key|provider)\b/.exec(e.message)?.[1] ?? ""] ?? "Couldn’t get an answer. Try again."),
-    onFinish: ({ message }) => {
+    onFinish: ({ message, isError, isDisconnect }) => {
+      // A failed answer stays here with its error and Retry: opening the saved chat would drop both.
+      if (isError || isDisconnect) return
       // Read the finished answer once, as plain words (no ** marks); never re-read a saved chat on load.
       setAnnounce(plain(message))
       if (initial.length === 0) router.replace(`/coach?c=${id}`, { scroll: false })

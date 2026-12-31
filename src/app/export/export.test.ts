@@ -2,12 +2,14 @@
 // no secrets in any file.
 import { NextRequest } from "next/server";
 import { beforeAll, describe, expect, it, vi } from "vitest";
-import type { Db } from "@/server/db";
-import { journalEntries, oauthTokens } from "@/server/db/schema";
+import { eq } from "drizzle-orm";
+import { type Db, rows, sql } from "@/server/db";
+import { account, avatars, coachChats, coachSettings, hrDays, hrvDays, journalEntries, loggedEntries, oauthTokens, profile, pushSubscriptions, session } from "@/server/db/schema";
 import { toCsv } from "@/server/export";
 import { addTag } from "@/server/journalTags";
 import { saveProfile } from "@/server/profile";
 import { addUser, seeded, TZ, USER } from "@/server/testing";
+import { GET as all } from "./all/route";
 import { GET as daily } from "./daily/route";
 import { GET as journal } from "./journal/route";
 
@@ -94,5 +96,46 @@ describe("toCsv", () => {
     expect(toCsv({ columns: ["a", "b"], rows: [["x,y", 'say "hi"'], [1.5, null], ["-1", "line\nbreak"]] })).toBe(
       'a,b\r\n"x,y","say ""hi"""\r\n1.5,\r\n\'-1,"line\nbreak"\r\n'
     );
+  });
+});
+
+describe("/export/all", () => {
+  it("everything of this user's across every batch, whatever the data start, and nothing secret or another's", async () => {
+    const other = await addUser(db, "third@pulse.test");
+    const hidden = ["pw-hash-SECRET", "session-SECRET", "push-SECRET", "key-SECRET", "users/9/SECRET"];
+    await db.insert(account).values({ accountId: "1", providerId: "credential", userId: USER, password: hidden[0], updatedAt: new Date() });
+    await db.insert(session).values({ token: hidden[1], userId: USER, expiresAt: new Date(), updatedAt: new Date() });
+    await db.insert(pushSubscriptions).values({ userId: USER, endpoint: `https://${hidden[2]}`, p256dh: hidden[2], auth: hidden[2], createdAt: 1 });
+    await db.insert(coachSettings).values({ userId: USER, provider: "mock", model: "m", keyCiphertext: Buffer.from(hidden[3]), keyLast4: "RET!", updatedAt: 1 });
+    await db.insert(loggedEntries).values({ userId: USER, id: "l1", type: "hydration-log", ts: 1, day: "2026-10-01", data: { ml: 250 }, googleName: hidden[4], createdAt: 1 });
+    await db.insert(avatars).values({ userId: USER, bytes: Buffer.from("photo"), type: "image/webp", updatedAt: 1 });
+    await db.insert(hrvDays).values({ userId: USER, bucket: 1, offsets: [60], values: [313] }).onConflictDoNothing();
+    await db.insert(coachChats).values([USER, other].map((userId) => ({ userId, id: "chat-0001", title: userId === USER ? "Mine" : OTHER_LABEL, messages: [], createdAt: 1, updatedAt: 1 })));
+    await db.insert(hrDays).values({ userId: other, bucket: 1, offsets: [1], values: [222] });
+    await db.update(profile).set({ dataFrom: "2026-09-30" }).where(eq(profile.userId, USER));
+
+    const res = await all(req("/export/all"));
+    expect(res.headers.get("content-disposition")).toMatch(/^attachment; filename="pulse-everything-.*\.json"$/);
+    const text = await res.text();
+    noSecrets(text);
+    for (const s of [...hidden, "RET!", Buffer.from(hidden[3]).toString("base64")]) expect(text).not.toContain(s);
+    const body = JSON.parse(text) as Record<string, Record<string, unknown>[]> & { photo: { base64: string }; profile: { birthDate: string } };
+
+    const count = async (t: string) => (await rows<{ n: number }>(db, sql`select count(*)::int n from ${sql.identifier(t)} where user_id = ${USER}`))[0].n;
+    const tables: Record<string, string> = {
+      heartRateBpm: "hr_days", stepsPerMinute: "steps_days", sleepSessions: "sleep_sessions", sleepStages: "sleep_segments", workouts: "exercises",
+      dailyMetrics: "daily_metrics", dailyValues: "daily_values", dailyScores: "daily_scores", intradaySeries: "intraday_series", reports: "reports",
+      journalEntries: "journal_entries", journalBehaviours: "journal_tags", loggedEntries: "logged_entries", coachChats: "coach_chats",
+    };
+    for (const [name, table] of Object.entries(tables)) {
+      expect(body[name].length, name).toBe(await count(table));
+      expect(body[name].length, name).toBeGreaterThan(0);
+      expect(body[name][0], name).not.toHaveProperty("userId");
+    }
+    expect(new Set(body.sleepStages.map((s) => `${s.sessionId}:${s.startTs}`)).size).toBe(body.sleepStages.length);
+    expect(body.hrvMs).toContainEqual({ utcDay: "1970-01-02", seconds: [60], values: [31.3] });
+    expect(body.profile.birthDate).toBe("1990-01-01");
+    expect(body.photo.base64).toBe(Buffer.from("photo").toString("base64"));
+    expect((await all(req("/export/all", false))).status).toBe(401);
   });
 });

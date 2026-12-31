@@ -80,14 +80,27 @@ export function AuthSubmit({ pending, label, pendingLabel, className }: { pendin
 }
 
 type AuthError = { status?: number; code?: string } | null | undefined
+const WRONG = "Email/username or password is incorrect."
 const RATE_LIMITED = "Too many tries. Wait a few minutes, then try again."
 const OFFLINE = "Couldn’t reach Pulse. Check your connection and try again."
+
+/** What isn't about the person's input: the limit, the connection, the wrong address, the server. Null: it is. */
+const outsideError = (err: NonNullable<AuthError>, appUrl: string | null) =>
+  err.status === 429
+    ? RATE_LIMITED
+    : !err.status
+      ? OFFLINE
+      : /ORIGIN/.test(err.code ?? "")
+        ? `Pulse doesn’t accept sign-ins from this address. Open ${appUrl ?? "the address in APP_URL"} instead.`
+        : err.status >= 500
+          ? "Pulse had a problem on its server. Try again in a moment."
+          : null
 
 /** better-auth client calls resolve to `{ error }`; a dropped connection rejects instead. */
 const settle = (p: Promise<{ error: AuthError }>) => p.then((r) => r.error ?? null, () => ({ status: 0 }) as AuthError)
 
 /** Sign in with an email or a username (an "@" decides which) and a password. Never says which of the two was wrong. */
-export function LoginForm() {
+export function LoginForm({ appUrl = null }: { appUrl?: string | null }) {
   const router = useRouter()
   const password = React.useRef<HTMLInputElement>(null)
   const [pending, setPending] = React.useState(false)
@@ -108,7 +121,7 @@ export function LoginForm() {
       return
     }
     setPending(false)
-    setError(err.status === 429 ? RATE_LIMITED : err.status === 0 ? OFFLINE : "Email/username or password is incorrect.")
+    setError(outsideError(err, appUrl) ?? WRONG)
     password.current?.select()
     password.current?.focus()
   }
@@ -123,7 +136,7 @@ export function LoginForm() {
         type="password"
         autoComplete="current-password"
         required
-        aria-invalid={error && error !== OFFLINE && error !== RATE_LIMITED ? true : undefined}
+        aria-invalid={error === WRONG ? true : undefined}
         aside={
           <Link href="/forgot" className={AUTH_LINK}>
             Forgot password?
@@ -154,7 +167,7 @@ const SIGNUP_ERRORS: Record<string, [SignupField, string]> = {
  * Create an account: name, username, email, password. Lands on Home, which sends a new account to onboarding.
  * `invite` is the token from an invite link; it travels as a header (auth.ts INVITE_HEADER).
  */
-export function SignupForm({ invite }: { invite?: string }) {
+export function SignupForm({ invite, appUrl = null }: { invite?: string; appUrl?: string | null }) {
   const router = useRouter()
   const formRef = React.useRef<HTMLFormElement>(null)
   const [pending, setPending] = React.useState(false)
@@ -185,19 +198,16 @@ export function SignupForm({ invite }: { invite?: string }) {
       formRef.current?.querySelector<HTMLInputElement>(`[name="${field[0]}"]`)?.focus()
     } else {
       setError(
-        err.status === 429
-          ? RATE_LIMITED
-          : err.status === 0
-            ? OFFLINE
-            : err.code === "EMAIL_PASSWORD_SIGN_UP_DISABLED"
-              ? "Sign-up is closed on this server."
-              : err.code === "OWNER_EMAIL_RESERVED"
-                ? "This email is reserved for this server’s admin. Use another email."
-                : err.code === "INVITE_INVALID"
+        outsideError(err, appUrl) ??
+          (err.code === "EMAIL_PASSWORD_SIGN_UP_DISABLED"
+            ? "Sign-up is closed on this server."
+            : err.code === "OWNER_EMAIL_RESERVED"
+              ? "This email is reserved for this server’s admin. Use another email."
+              : err.code === "INVITE_INVALID"
                 ? invite
                   ? "This invite link was just used, has expired or was revoked. Ask for a new one."
                   : "Sign-up here needs an invite link. Ask whoever runs this server for one."
-                : "Couldn’t create the account. Try again.",
+                : "Couldn’t create the account. Try again."),
       )
     }
   }

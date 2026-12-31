@@ -136,6 +136,8 @@ export default defineConfig({
         GOOGLE_CLIENT_ID: "e2e-client-id",
         GOOGLE_CLIENT_SECRET: "e2e-client-secret",
         ADMIN_EMAILS: E2E_OWNER,
+        SIGNUP: "invite", // these two beat a local .env that closes sign-up
+        DISABLE_SIGNUP: "false",
         COACH_MOCK: "true", // the coach journey answers with the scripted model (src/server/coach/mock.ts)
         PULSE_E2E: "1", // lets COACH_MOCK run on the production build CI tests (E2E_PROD)
         DATABASE_URL: e2eUrl(ADMIN_DB),

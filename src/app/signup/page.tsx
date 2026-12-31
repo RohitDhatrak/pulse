@@ -22,7 +22,7 @@ export const metadata: Metadata = { title: "Create account", referrer: "no-refer
 export default async function SignupPage({ searchParams }: { searchParams: Promise<{ invite?: string }> }) {
   await connection()
   if (await currentUser()) redirect("/")
-  const { dataSource, adminEmails } = getConfig()
+  const { dataSource, adminEmails, appUrl } = getConfig()
   if (dataSource !== "google") redirect("/login")
   const db = getDb()
   const [mode, first, { invite }] = await Promise.all([signupMode(db), userCount(db).then((n) => n === 0), searchParams])
@@ -65,7 +65,7 @@ export default async function SignupPage({ searchParams }: { searchParams: Promi
         first && mode !== "open" ? "This server has no accounts yet. Use the admin email set in ADMIN_EMAILS." : "Your data stays on this server, visible only to you.",
       )}
       <div className="mt-7 space-y-5 pb-[max(env(safe-area-inset-bottom),24px)]">
-        <SignupForm invite={valid ? invite : undefined} />
+        <SignupForm invite={valid ? invite : undefined} appUrl={appUrl} />
         {signIn}
       </div>
     </AuthShell>

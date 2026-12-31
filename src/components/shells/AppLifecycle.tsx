@@ -7,6 +7,7 @@ import { toast } from "sonner"
 import { useOnline } from "@/hooks/use-online"
 import { haptic } from "@/lib/haptics"
 import { flushQueue } from "@/lib/offline-queue"
+import { refreshPush } from "@/lib/push-client"
 import { syncNow, useSyncing } from "@/lib/sync-activity"
 import { useShellStatus } from "./ShellStatus"
 
@@ -28,6 +29,7 @@ function inScrolledBox(el: EventTarget | null) {
 /**
  * The app's lifecycle, as an installed app expects it (mounted in AppShell, so signed-in screens only):
  * - back in the foreground after a while: refresh the screen, check for a new build, clear the app badge;
+ * - opened: tell the server again where this device's notifications go, in case it dropped them;
  * - connection back: send check-in answers saved offline;
  * - pull down at the top of a screen: sync (the browser's own pull-to-refresh is off, `overscroll-behavior: none`).
  */
@@ -66,6 +68,10 @@ export function AppLifecycle() {
       removeEventListener("online", flush)
     }
   }, [router, userId])
+
+  React.useEffect(() => {
+    if (userId !== undefined) void refreshPush()
+  }, [userId])
 
   React.useEffect(() => {
     if (!online || !matchMedia("(pointer: coarse)").matches) return

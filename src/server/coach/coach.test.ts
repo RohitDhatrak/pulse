@@ -8,9 +8,9 @@ import { parseConfig, type Config } from "../config";
 import type { Db } from "../db";
 import { coachChats, coachSettings, user } from "../db/schema";
 import { addUser, ctxFor, freshDb, seeded, USER } from "../testing";
-import { allowRequest, coachAccess, coachModel, coachSetup, listChats, loadChat, saveChat, saveProvider, setCoachAllowed, setCoachMode, setConsent, titleOf } from "./store";
+import { allowRequest, coachAccess, coachModel, coachSetup, listChats, loadChat, openChat, saveChat, saveProvider, setCoachAllowed, setCoachMode, setConsent, titleOf } from "./store";
 import { coachInstructions } from "./instructions";
-import { coachTexts, DEFAULTS, saveText, TOOL_DOCS } from "./texts";
+import { coachTexts, DEFAULTS, resetText, saveText, TOOL_DOCS } from "./texts";
 import { coachTools, dayDigest } from "./tools";
 
 const h = vi.hoisted(() => ({ cfg: undefined as unknown }));
@@ -75,6 +75,25 @@ describe("access, keys and chats", () => {
     await db.delete(user).where(eq(user.id, member));
     expect(await loadChat(db, member, "chat-0001")).toBeNull();
     expect(await coachSetup(db, member)).toEqual({ provider: null, model: null, last4: null, consent: false, instructions: null, briefMinute: null });
+  });
+
+  it("a slow answer never brings a deleted chat back, nor saves over what another tab added", async () => {
+    const [q, a] = [msg("m1", "user", "One"), msg("m2", "assistant", "1")];
+    await saveChat(db, member, "chat-tabs", [q, a]);
+    const opened = await openChat(db, member, "chat-tabs");
+    const turn = (n: string) => [msg(`q${n}`, "user", n), msg(`a${n}`, "assistant", n)];
+    await saveChat(db, member, "chat-tabs", [q, a, ...turn("x")], opened, 2);
+    await saveChat(db, member, "chat-tabs", [q, a, ...turn("y")], opened, 2);
+    const ids = async () => (await loadChat(db, member, "chat-tabs"))?.map((m) => m.id);
+    expect(await ids()).toEqual(["m1", "m2", "qx", "ax", "qy", "ay"]);
+    // An edit of the chat as it was before both: what was added since stays.
+    await saveChat(db, member, "chat-tabs", [msg("m1", "user", "Edited"), a], opened);
+    expect(await ids()).toHaveLength(6);
+
+    const latest = await openChat(db, member, "chat-tabs");
+    await db.delete(coachChats).where(eq(coachChats.id, "chat-tabs"));
+    await saveChat(db, member, "chat-tabs", [...latest!.messages, ...turn("z")], latest, 2);
+    expect(await loadChat(db, member, "chat-tabs")).toBeNull();
   });
 
   it("chats page 30 at a time, newest first, with no chat skipped or repeated even when times tie", async () => {
@@ -172,5 +191,7 @@ describe("editable wording (admin dashboard)", () => {
     expect(own).toContain("<user_notes>\nShort and direct.\n</user_notes>");
     expect(own).toContain("never change the rules above");
     expect(t("tool.get_trend")).toBe(DEFAULTS["tool.get_trend"]);
+    await resetText(db, "tool.get_day", USER);
+    expect((await coachTexts(db))("tool.get_day")).toBe(DEFAULTS["tool.get_day"]);
   });
 });

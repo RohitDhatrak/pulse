@@ -62,7 +62,7 @@ export const SCORE_DOCS: ScoreDoc[] = [
         title: "Limits",
         paragraphs: [
           "Recovery needs 7\u00a0nights of HRV before the first score and is Provisional until 14. The other vitals join once each has 4\u00a0nights of baseline. A night Fitbit could not stage has no HRV, so it gets no score rather than a guess, and after more than 14\u00a0nights without HRV the first night back is not scored. After a new device, Settings › Count my data from starts every baseline again on the day you pick, so the old device’s readings don’t blend in. Recovery is an estimate from a wrist sensor: it reads your body, not your plans or how you feel.",
-          "Small day-to-day changes mean little. Heart rate variability shifts from one 5-minute reading to the next, which alone can move Recovery by about 7\u00a0points on a typical night. Several days moving the same way tell you more than one.",
+          "Small day-to-day changes mean little. Heart rate variability shifts from one 5-minute reading to the next, so one night’s Recovery is typically off by about 7\u00a0points, and a change of about 10 from one day to the next can be noise, sometimes more. Several days moving the same way tell you more than one.",
         ],
       },
     ],
@@ -126,7 +126,7 @@ export const SCORE_DOCS: ScoreDoc[] = [
       {
         title: "What goes in",
         rows: [
-          { term: "Your typical session", detail: "The middle of your training days over the last 28\u00a0days (rest days left out), measured in heart-rate load. It can rise at most 10% a month. Until you have training days of your own, a starter session of about Strain 8 (half an hour in heart-rate zone 1, such as a brisk walk) stands in, marked as an estimate." },
+          { term: "Your typical session", detail: "The middle of your training days over the last 28\u00a0days (rest days left out), measured in heart-rate load. It can rise at most 10% a month. Until you have training days of your own, a starter session of about Strain 8 (half an hour in heart-rate zone 1; a brisk walk that stays below zone 1 earns less, about 6.5 at most in the same time) stands in, marked as an estimate." },
           { term: "Today’s Recovery, against your usual", detail: "Compared with your own last 28\u00a0days of Recovery. Without a Recovery score there is no target." },
           { term: "Training load (ACWR)", detail: "Your recent heart-rate load (a weighted average, most of it the last week or two) against your longer-term load, up to yesterday." },
         ],
@@ -139,7 +139,7 @@ export const SCORE_DOCS: ScoreDoc[] = [
           { term: "Worse than usual", detail: "Down to about 0.35× your typical session." },
         ],
         paragraphs: [
-          "The amount changes smoothly with Recovery, with no jump at the colour edges, and is worked out in heart-rate load before it is shown on the 0 to 21 Strain scale, where the range is about 1 point wide. If your training load is above 1.3, or you have had no session for 5\u00a0days (illness, a holiday), the top of the range is held at your typical session. Some days call for rest instead: when the Health Monitor sees signs of illness, or you logged feeling unwell the day before, the range stops below a training day. If your sessions are light (near the starter), a red Recovery keeps the range at your average day’s Strain, and that hold fades out by a Recovery of 58. On these days Pulse shows only the top (“Up to 6.5”): doing less is fine and counts as on target. With a typical session of Strain 11.3 and an average Recovery, the range is 10.8 - 11.8.",
+          "The amount changes smoothly with Recovery, with no jump at the colour edges, and is worked out in heart-rate load before it is shown on the 0 to 21 Strain scale, where the range is about 1 point wide. If your training load is above 1.3, or you have had no session for 5\u00a0days (illness, a holiday), the top of the range is held at your typical session. Some days call for rest instead: when the Health Monitor sees signs of illness, or you logged feeling unwell the day before, the range stops below a training day, and never above Strain 8. If your sessions are light (near the starter), a red Recovery keeps the range at your average day’s Strain, and that hold fades out by a Recovery of 58. On these days Pulse shows only the top (“Up to 6.5”): doing less is fine and counts as on target. With a typical session of Strain 11.3 and an average Recovery, the range is 10.8 - 11.8.",
         ],
       },
       {
@@ -180,7 +180,7 @@ export const SCORE_DOCS: ScoreDoc[] = [
       {
         title: "How it is weighted",
         rows: [
-          { term: "Hours vs. need, 50%", detail: "Full marks at 100% of your need." },
+          { term: "Hours vs. usual need, 50%", detail: "Full marks at 100% of your need." },
           { term: "Efficiency, 20%", detail: "Scored as the percentage itself." },
           { term: "Restorative, 20%", detail: "Full marks when deep plus REM reach 50% of your sleep and deep alone reaches 13%. Deep sleep naturally declines with age, so from 40 these ease to 42% and 9% at 60. Less deep sleep scales this part down, to half at none." },
           { term: "Consistency, 10%", detail: "Scored as the consistency percentage." },
@@ -218,7 +218,7 @@ export const SCORE_DOCS: ScoreDoc[] = [
         title: "What goes in",
         rows: [
           { term: "Your sleep need", detail: "The median of your last 28\u00a0nights, between 7 and 9.5\u00a0hours asleep (at least 8 for teens). It rises at once but drops slowly, about 15\u00a0minutes a month at most." },
-          { term: "Today’s Strain", detail: "Strain above your 28-day average adds to the need." },
+          { term: "Today’s Strain", detail: "Strain above your typical training session adds to the need." },
           { term: "Sleep debt", detail: "What you owe from recent nights." },
           { term: "Naps", detail: "Today’s naps take off the extra time from strain and debt, never your baseline need." },
           { term: "Your last 14 main sleeps", detail: "Your usual wake time and sleep efficiency." },
@@ -347,7 +347,7 @@ export const SCORE_DOCS: ScoreDoc[] = [
         title: "What goes in",
         rows: [
           { term: "Recovery’s body signals and Sleep Performance", detail: "Set the starting level when you wake. The body signals are heart rate variability, resting heart rate, breathing and temperature." },
-          { term: "Heart-rate load", detail: "Each minute’s heart-rate points, as in Strain." },
+          { term: "Heart-rate load", detail: "Each minute’s heart-rate points, as in Strain, brisk walking included." },
           { term: "Steps", detail: "Everyday walking below Zone 1, matched to your day’s step total." },
           { term: "Stress", detail: "High-stress minutes drain; calm, still minutes recharge." },
           { term: "Naps", detail: "Recharge." },
@@ -403,7 +403,7 @@ export const SCORE_DOCS: ScoreDoc[] = [
         title: "How it is weighted",
         paragraphs: [
           "Resting heart rate and HRV use Google’s personal ranges when Google gives them, and skin temperature uses ± 2 of Google’s 30-night standard deviation around its baseline. Otherwise, and always for respiratory rate and SpO2, a normal range is your baseline ± 2.5 of your usual night-to-night swings, built from earlier nights only. Pulse’s narrowest ranges are about ±3.1\u00a0bpm of resting heart rate, ±16% of your usual HRV, ±1.6\u00a0rpm, ±1.6\u00a0points of SpO2 and ±0.94\u00a0°C, and they are wider for your first 2\u00a0weeks. SpO2 is one-sided and compared with your own normal: 2\u00a0points below it, or below 92%, is low, and a high value is never flagged. Overnight averages run a little lower than daytime readings, so many healthy people sit at 94-96% at night. Home only mentions SpO2 when it is below 92% or 3\u00a0points below your normal.",
-          "The illness signal compares resting heart rate, HRV, skin temperature and respiratory rate with your 30\u00a0nights before. A vital fires at 2 standard deviations in the unwell direction and adds 22\u00a0points per extra deviation, up to 40. With at least 2 vitals firing, 25\u00a0points is mild and 50 is raised. If you logged alcohol, sauna or travel the day before, Pulse takes that as the likely cause instead.",
+          "The illness signal compares resting heart rate, HRV, skin temperature and respiratory rate with your 30\u00a0nights before. A vital fires at 2 standard deviations in the unwell direction and adds 22\u00a0points per extra deviation, up to 40. With at least 2 vitals firing, 25\u00a0points is mild and 50 is raised. If you logged alcohol, sauna or travel the day before, or had a hard or late workout, Pulse takes that as the likely cause instead. A logged illness counts from the first day.",
         ],
       },
       {
@@ -433,7 +433,7 @@ export const SCORE_DOCS: ScoreDoc[] = [
       {
         title: "What goes in",
         rows: [
-          { term: "VO2 max", detail: "Your latest run value from the last 90\u00a0days; otherwise Fitbit’s latest daily estimate, marked Provisional." },
+          { term: "VO2 max", detail: "Your latest run value from the last 90\u00a0days; otherwise Fitbit’s latest daily estimate, marked Estimate." },
           { term: "Age and sex", detail: "From your profile." },
         ],
       },
@@ -470,7 +470,7 @@ export const SCORE_DOCS: ScoreDoc[] = [
       {
         title: "What goes in",
         paragraphs: [
-          "Your daily heart-rate load: the minutes you spent in each heart-rate zone, weighted 1 to 5 (the TRIMP behind Strain, before Strain squashes it onto 0 to 21, so twice the work counts twice). A day with the band worn but too little heart rate counts as 0; a day without the band is skipped. Today’s load counts from tomorrow.",
+          "Your daily heart-rate load: the minutes you spent in each heart-rate zone, weighted 1 to 5, plus brisk walking below zone 1 at up to half a point a minute (the TRIMP behind Strain, before Strain squashes it onto 0 to 21, so twice the work counts twice). A day with the band worn but too little heart rate counts as 0; a day without the band is skipped. Today’s load counts from tomorrow.",
         ],
       },
       {
@@ -615,7 +615,7 @@ export const SCORE_DOCS: ScoreDoc[] = [
       {
         title: "What goes in",
         paragraphs: [
-          "Your daily heart-rate load (TRIMP: zone-weighted minutes), the same load as Training balance, so the numbers are load units rather than Strain. A day with the band worn but too little heart rate counts as 0.",
+          "Your daily heart-rate load (TRIMP: zone-weighted minutes, plus brisk walking below zone 1), the same load as Training balance, so the numbers are load units rather than Strain. A day with the band worn but too little heart rate counts as 0.",
         ],
       },
       {
@@ -637,7 +637,7 @@ export const SCORE_DOCS: ScoreDoc[] = [
       {
         title: "Limits",
         paragraphs: [
-          "It needs 14\u00a0days with load. Up to 3\u00a0days in a row without the band are skipped; a longer gap starts the run again. It settles after about 42\u00a0days. Heart rate is its only input, so load that barely raises heart rate is missed.",
+          "It needs 14\u00a0days with load. Up to 3\u00a0days in a row without the band are skipped; a longer gap starts the run again. It settles after about 42\u00a0days. Apart from brisk walking, heart rate is its only input, so load that barely raises heart rate is missed.",
         ],
       },
     ],

@@ -5,8 +5,9 @@ import type { LogAccess } from "@/server/log"
 import type { LogVM } from "@/server/queries/log"
 import { Log } from "./Log"
 
-const h = vi.hoisted(() => ({ log: vi.fn<(input: unknown) => Promise<{ ok: true; data: { demo: boolean } }>>(async () => ({ ok: true, data: { demo: true } })) }))
+const h = vi.hoisted(() => ({ older: vi.fn(), log: vi.fn<(input: unknown) => Promise<{ ok: true; data: { demo: boolean } }>>(async () => ({ ok: true, data: { demo: true } })) }))
 vi.mock("@/server/actions/log", () => ({ logEntry: h.log, deleteLogEntry: vi.fn() }))
+vi.mock("@/server/actions/log-history", () => ({ olderLogEntries: h.older }))
 vi.mock("next/navigation", async () => ({
   useRouter: () => ({ refresh: vi.fn() }),
   useSearchParams: (await import("@/components/shells/testing")).useLocationSearchParams,
@@ -19,6 +20,7 @@ const vm = (o: Partial<LogVM> = {}): LogVM => ({
   access: all("demo"),
   waterToday: 750,
   recent: [],
+  older: false,
   today: "2026-10-02",
   timeZone: "Asia/Kolkata",
   demo: true,
@@ -52,5 +54,18 @@ describe("Log", () => {
     fireEvent.click(screen.getByRole("button", { name: "Mood" }))
     expect(await screen.findByRole("link", { name: "Reconnect Google" })).toHaveAttribute("href", "/oauth/start")
     expect(screen.queryByRole("button", { name: "Save" })).toBeNull()
+  })
+
+  it("older entries load a page at a time, even when the last 14 days are empty, with the year when it isn't this one", async () => {
+    const entry = (id: string, ts: number) => ({ id, type: "hydration-log" as const, ts, day: "2025-12-01", title: "Water", detail: id, atGoogle: false })
+    h.older.mockResolvedValueOnce({ ok: true, data: { entries: [entry("a", 1764570000)], more: true } }).mockResolvedValueOnce({ ok: true, data: { entries: [entry("b", 1764560000)], more: false } })
+    render(<Log vm={vm({ older: true })} />)
+    fireEvent.click(screen.getByRole("button", { name: "Show older entries" }))
+    expect(await screen.findByText(/Dec 1, 2025/)).toBeInTheDocument()
+    expect(h.older).toHaveBeenLastCalledWith(null)
+    fireEvent.click(screen.getByRole("button", { name: "Show older entries" }))
+    expect(await screen.findByText("b")).toBeInTheDocument()
+    expect(h.older).toHaveBeenLastCalledWith({ ts: 1764570000, id: "a" })
+    expect(screen.queryByRole("button", { name: "Show older entries" })).toBeNull()
   })
 })

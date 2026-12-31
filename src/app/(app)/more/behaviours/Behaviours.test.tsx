@@ -1,11 +1,12 @@
-import { render, screen, within } from "@testing-library/react"
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react"
 import { describe, expect, it, vi } from "vitest"
 import type { BehavioursVM } from "@/server/queries/types"
 import { moved } from "@/lib/utils"
 import { Behaviours } from "./Behaviours"
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }))
-vi.mock("@/server/actions/journal", () => ({ addCustomTag: vi.fn(), reorderBehaviours: vi.fn(), setBehaviourHidden: vi.fn() }))
+const h = vi.hoisted(() => ({ rename: vi.fn(), remove: vi.fn() }))
+vi.mock("@/server/actions/journal", () => ({ renameBehaviour: h.rename, deleteBehaviour: h.remove, addCustomTag: vi.fn(), reorderBehaviours: vi.fn(), setBehaviourHidden: vi.fn() }))
 
 const tag = (t: string, group: BehavioursVM["tags"][number]["group"], hidden = false) => ({ tag: t, label: t, group, isDefault: group !== "custom", hidden, answers: 3 })
 
@@ -30,5 +31,32 @@ describe("Behaviours", () => {
     // A one-item group has nothing to reorder.
     expect(within(screen.getByRole("region", { name: "Recovery" })).queryByRole("button", { name: /^Move/ })).not.toBeInTheDocument()
     expect(within(screen.getByRole("region", { name: "Your behaviours" })).getByLabelText("Add a behaviour")).toBeInTheDocument()
+  })
+})
+
+describe("your own behaviours", () => {
+  const menu = async (item: string) => {
+    render(<Behaviours vm={{ tags: [tag("alcohol", "evening"), tag("cold", "custom")] }} />)
+    expect(screen.queryByRole("button", { name: "Options for alcohol" })).toBeNull()
+    fireEvent.keyDown(screen.getByRole("button", { name: "Options for cold" }), { key: "Enter" })
+    fireEvent.click(await screen.findByRole("menuitem", { name: item }))
+    return within(await screen.findByRole("dialog"))
+  }
+
+  it("rename sends the new name", async () => {
+    h.rename.mockResolvedValue({ ok: true, data: undefined })
+    const dialog = await menu("Rename")
+    fireEvent.change(dialog.getByLabelText("Name"), { target: { value: "Ice bath" } })
+    fireEvent.click(dialog.getByRole("button", { name: "Save" }))
+    await waitFor(() => expect(h.rename).toHaveBeenCalledExactlyOnceWith({ tag: "cold", label: "Ice bath" }))
+  })
+
+  it("delete says how many days go with it, and asks first", async () => {
+    h.remove.mockResolvedValue({ ok: true, data: undefined })
+    const dialog = await menu("Delete")
+    expect(dialog.getByText(/Its answers on 3 days are deleted too/)).toBeInTheDocument()
+    expect(h.remove).not.toHaveBeenCalled()
+    fireEvent.click(dialog.getByRole("button", { name: "Delete" }))
+    await waitFor(() => expect(h.remove).toHaveBeenCalledExactlyOnceWith({ tag: "cold" }))
   })
 })

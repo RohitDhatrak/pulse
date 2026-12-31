@@ -3,17 +3,18 @@
 // Pages, Server Actions and route handlers each look the session up themselves: the proxy only checks that a session
 // cookie exists.
 import { betterAuth } from "better-auth";
-import { APIError, createAuthMiddleware, getSessionFromCtx } from "better-auth/api";
+import { APIError, createAuthMiddleware, getSessionFromCtx, isAPIError } from "better-auth/api";
 import { drizzleAdapter } from "@better-auth/drizzle-adapter";
 import { nextCookies } from "better-auth/next-js";
 import { username } from "better-auth/plugins";
 import { headers } from "next/headers";
 import { cache } from "react";
-import { claimInvite, inviteUsedBy, isOwnerEmail, signupMode, userCount } from "./admin";
+import { eq } from "drizzle-orm";
+import { claimInvite, inviteUsedBy, inviteValid, isLastAdmin, isOwnerEmail, releaseInvite, signupMode, userCount } from "./admin";
 import { getConfig } from "./config";
 import { type Db, getDb } from "./db";
 import * as schema from "./db/schema";
-import { DEMO_EMAIL, DEMO_SECRET } from "./demo";
+import { DEMO_EMAIL, DEMO_LOGIN_KEY, DEMO_SECRET } from "./demo";
 import { ensureDefaultTags } from "./journalTags";
 import { revokeGrant } from "./sources/google/oauth";
 
@@ -27,6 +28,22 @@ const DEMO_LOCKED = new Set(["/change-password", "/change-email", "/update-user"
 
 function createAuth(db: Db) {
   const cfg = getConfig();
+  /** Sign-ups (by their request headers) that claimed an invite, so one that then fails gives it back. */
+  const claimed = new WeakMap<Headers, string>();
+  /** The sign-up rules (see databaseHooks below). `claim` uses the invite up; without it, it is only checked. */
+  const signupGate = async (email: string, headers: Headers | undefined, claim: boolean) => {
+    if (isOwnerEmail(email)) {
+      if ((await userCount(db)) === 0) return;
+      throw new APIError("FORBIDDEN", { message: "This email is reserved for an admin of this server.", code: "OWNER_EMAIL_RESERVED" });
+    }
+    const mode = await signupMode(db);
+    if (mode === "closed") throw new APIError("BAD_REQUEST", { message: "Sign-up is closed on this server.", code: "EMAIL_PASSWORD_SIGN_UP_DISABLED" });
+    if (mode === "open") return;
+    const token = headers?.get(INVITE_HEADER);
+    if (!token || !(await (claim ? claimInvite : inviteValid)(db, token)))
+      throw new APIError("FORBIDDEN", { message: "This invite link is used, expired or revoked.", code: "INVITE_INVALID" });
+    if (claim) claimed.set(headers!, token);
+  };
   return betterAuth({
     database: drizzleAdapter(db, { provider: "pg", schema }),
     // A demo instance holds only generated data, so a fixed secret is fine there; a real one must set its own
@@ -48,16 +65,26 @@ function createAuth(db: Db) {
         // Revoke at Google first (as Disconnect does): the cascade only forgets the token, it stays valid there.
         // A network failure throws, so the account stays and the person can retry.
         beforeDelete: async (u) => {
+          if (await isLastAdmin(db, Number(u.id)))
+            throw new APIError("BAD_REQUEST", { message: "You are this server’s only admin. Make someone else an admin first, or delete the other accounts.", code: "LAST_ADMIN" });
           await revokeGrant(db, Number(u.id));
         },
       },
     },
+    // Signed-out visitors could ask it which usernames exist.
+    disabledPaths: ["/is-username-available"],
     // The shared demo account's password is public: visitors must not change it, delete it or end each other's sessions.
     hooks: {
       before: createAuthMiddleware(async (ctx) => {
+        // Before better-auth says a username or email is taken: only someone who may sign up learns that.
+        if (ctx.path === "/sign-up/email" && cfg.dataSource === "google") await signupGate(String(ctx.body?.email ?? ""), ctx.headers, false);
         if (!DEMO_LOCKED.has(ctx.path)) return;
         if ((await getSessionFromCtx(ctx))?.user.email === DEMO_EMAIL)
           throw new APIError("FORBIDDEN", { message: "The demo account can't be changed.", code: "DEMO_LOCKED" });
+      }),
+      after: createAuthMiddleware(async (ctx) => {
+        const token = ctx.headers && claimed.get(ctx.headers);
+        if (token && isAPIError(ctx.context.returned)) await releaseInvite(db, token);
       }),
     },
     databaseHooks: {
@@ -71,24 +98,26 @@ function createAuth(db: Db) {
           //   owner. A later owner signs up like anyone, then is added to ADMIN_EMAILS.
           // - closed: nobody else.
           // - invite: an unused invite link in the x-pulse-invite header.
-          before: async (u, ctx) => {
-            if (isOwnerEmail(u.email)) {
-              if ((await userCount(db)) === 0) return;
-              throw new APIError("FORBIDDEN", { message: "This email is reserved for an admin of this server.", code: "OWNER_EMAIL_RESERVED" });
-            }
-            const mode = await signupMode(db);
-            if (mode === "closed") throw new APIError("BAD_REQUEST", { message: "Sign-up is closed on this server.", code: "EMAIL_PASSWORD_SIGN_UP_DISABLED" });
-            if (mode === "open") return;
-            const token = ctx?.headers?.get(INVITE_HEADER);
-            if (!token || !(await claimInvite(db, token)))
-              throw new APIError("FORBIDDEN", { message: "This invite link is used, expired or revoked.", code: "INVITE_INVALID" });
-          },
+          before: async (u, ctx) => signupGate(u.email, ctx?.headers, true),
           // A new account starts with the default journal behaviours; its data rows go with it on delete (FK cascade).
           after: async (u, ctx) => {
             const id = Number(u.id);
             await ensureDefaultTags(db, id);
             const token = ctx?.headers?.get(INVITE_HEADER);
             if (token) await inviteUsedBy(db, token, id); // only an invite this sign-up claimed (usedBy still null)
+          },
+        },
+      },
+      session: {
+        create: {
+          // A database first used for the demo keeps the demo user, whose password is public: it can't sign in to a real
+          // server, unless `pnpm seed:demo` asked for it.
+          before: async (s) => {
+            if (cfg.dataSource !== "google") return;
+            const [u] = await db.select({ email: schema.user.email }).from(schema.user).where(eq(schema.user.id, Number(s.userId)));
+            if (u?.email !== DEMO_EMAIL) return;
+            const [on] = await db.select().from(schema.serverSettings).where(eq(schema.serverSettings.key, DEMO_LOGIN_KEY));
+            if (!on) throw new APIError("UNAUTHORIZED", { message: "Invalid email or password", code: "INVALID_EMAIL_OR_PASSWORD" });
           },
         },
       },
@@ -129,12 +158,12 @@ export function getAuth(): Auth {
   return g.__pulseAuth.auth;
 }
 
-export type SessionUser = { userId: number; email: string; name: string; username: string | null; image: string | null };
+export type SessionUser = { userId: number; email: string; name: string; username: string | null; image: string | null; sessionId?: number };
 
 function toUser(s: Awaited<ReturnType<Auth["api"]["getSession"]>>): SessionUser | null {
   if (!s) return null;
   const u = s.user as typeof s.user & { username?: string | null };
-  return { userId: Number(u.id), email: u.email, name: u.name, username: u.username ?? null, image: u.image ?? null };
+  return { userId: Number(u.id), email: u.email, name: u.name, username: u.username ?? null, image: u.image ?? null, sessionId: Number(s.session.id) };
 }
 
 /** The signed-in user for a Server Component or Server Action, or null. Once per request (layout and page share it). */

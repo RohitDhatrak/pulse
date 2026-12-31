@@ -28,6 +28,7 @@ import {
   trendPoints,
 } from "./common";
 import { effortFromStrainScale, strainToTrimp } from "@/core/scoring/strain";
+import { strainTargetConfig } from "@/core/algorithms/strainTarget";
 import { ZONE_NAMES } from "@/core/scoring/zones";
 import type { HrChart, KeyStat, Metric, SplitPoint, StrainVM, ZoneRow } from "./types";
 
@@ -53,7 +54,7 @@ export async function getStrain(day: string, ctx: QueryCtx): Promise<StrainVM> {
       ? none(isToday ? "awaiting_sleep_sync" : "band_not_worn")
       : t.reason !== null
         ? fromReason(t.reason, isToday, t.nightsLeft)
-        : ok({ low: t.low, high: t.high, estimate: t.coldStart || (t.starter ?? false), acwrRule: t.acwrRule, ...(t.easy && { easy: t.easy }) });
+        : ok({ low: t.low, high: t.high, estimate: t.coldStart || (t.starter ?? false), acwrRule: t.acwrRule, ...(t.easy && { easy: t.easy }), ...(t.hold !== undefined && { hold: t.hold }) });
 
   const strengthMin = (d: string) => exs.filter((e) => e.day === d && isStrength(e)).reduce((a, e) => a + (e.endTs - e.startTs) / 60, 0);
   const reason = hrReason(row?.s1 ?? null);
@@ -78,8 +79,10 @@ export async function getStrain(day: string, ctx: QueryCtx): Promise<StrainVM> {
 
   // Today is a gap, as on Trends: a few hours of Strain would pull the week's average down.
   const pts = trendPoints(rows, day, (r) => (finite(r.s1?.effort) && !(isToday && r.day === day) ? toStrain(r.s1.effort) : null));
-  // Today's calories and workouts are running totals: drawn faded, like a provisional score.
+  // Today's calories are a running total: drawn faded, like a provisional score.
   const soFar = (r: DayRow) => isToday && r.day === day;
+  // Workout minutes: a day without any data is a gap, not 0 minutes, and so is today, which isn't over.
+  const recorded = (r: DayRow) => !soFar(r) && (workoutMin.has(r.day) || r.s1 !== null || r.metrics !== null);
   const workoutMin = new Map<string, number>();
   for (const e of exs) workoutMin.set(e.day, (workoutMin.get(e.day) ?? 0) + (e.endTs - e.startTs) / 60);
 
@@ -94,11 +97,12 @@ export async function getStrain(day: string, ctx: QueryCtx): Promise<StrainVM> {
     hr: hrChartOf(ctx, row, day, isToday, hrSeries, exs.filter((e) => e.day === day)),
     zones: zoneRows(row),
     maxHr: row?.s1?.maxHr ?? ctx.profile.maxHr,
-    zoneNote: zoneNote(row, ctx),
+    zoneNote: zoneNote(row, ctx, { trimp: row?.s1?.trimp, seconds: row?.s1?.zoneSeconds }),
+    stepsMissing: !!row?.stress?.stepsMissing,
     activities: exs.filter((e) => e.day === day).map((e) => activityItem(e, row)).sort((a, b) => b.start - a.start),
     trend: { points: pts, target: target.value ? [target.value.low, target.value.high] : null },
     calories: calorieSplit(rows, day, soFar),
-    workouts: { points: trendPoints(rows, day, (r) => workoutMin.get(r.day) ?? 0, 60, soFar) },
+    workouts: { points: trendPoints(rows, day, (r) => (recorded(r) ? workoutMin.get(r.day) ?? 0 : null), 60) },
   };
 }
 
@@ -123,24 +127,38 @@ const COACH_MAX_MIN = 120;
 /** Zone 2's Edwards weight: TRIMP per minute. */
 const ZONE2_LOAD = 2;
 
+/** At least this much of the hold makes a yellow day's range a rest day's in all but name (Recovery under about 45). */
+const MOSTLY_HELD = 0.5;
+
 /** Strain Coach copy (spec §7.3), by position against the day's target. A finished day gets the result, not advice. */
-export function coach(strain: Metric<number>, target: { low: number; high: number; easy?: "illness" | "red" } | null, row: DayRow | undefined, isToday = true): string | null {
+export function coach(strain: Metric<number>, target: { low: number; high: number; easy?: "illness" | "red"; hold?: number } | null, row: DayRow | undefined, isToday = true): string | null {
   if (strain.value == null || !target) return null;
-  const { low, high } = target;
+  // Compared as shown: "You reached 7.2, below it" next to a target of 7.2 - 8.2 is wrong.
+  const [low, high, at] = [target.low, target.high, strain.value].map((x) => Number(fmt1(x)));
   const range = `${fmt1(low)} - ${fmt1(high)}`;
   if (!isToday && target.easy) {
     // A rest day's range is a ceiling: less is what it asked for.
-    return `This was a rest day: up to ${fmt1(high)}. You reached ${fmt1(strain.value)}, ${strain.value <= high ? "within" : "above"} it.`;
+    return `This was a rest day: up to ${fmt1(high)}. You reached ${fmt1(strain.value)}, ${at <= high ? "within" : "above"} it.`;
   }
   if (!isToday) {
-    const at = strain.value < low ? "below" : strain.value <= high ? "inside" : "above";
-    return `Your target was ${range}. You reached ${fmt1(strain.value)}, ${at} it.`;
+    const where = at < low ? "below" : at <= high ? "inside" : "above";
+    return `Your target was ${range}. You reached ${fmt1(strain.value)}, ${where} it.`;
   }
-  const past = strain.value > high;
-  if (target.easy === "illness" && !past) return `Your vitals or your journal point to illness. Rest today: up to ${fmt1(high)} is plenty, and there’s no need to reach it.`;
-  if (target.easy === "red" && !past) return `Your body needs rest today. No more than your average day: keep strain under ${fmt1(high)}.`;
-  if (row?.recovery?.value != null && row.recovery.value < 34) return `Your body needs rest today. Keep strain between ${range.replace(" - ", " and ")}.`;
-  if (strain.value < low) {
+  const red = row?.recovery?.value != null && row.recovery.value < 34;
+  if (at > high) {
+    return target.easy || red
+      ? `Today called for rest, and you are past ${fmt1(high)}. Take it easy from here and prioritise sleep tonight.`
+      : "You are past today’s target. Prioritise sleep tonight to recover.";
+  }
+  if (target.easy === "illness") return `Your vitals or your journal point to illness. Rest today: up to ${fmt1(high)} is plenty, and there’s no need to reach it.`;
+  if (target.easy === "red") {
+    // Only a full hold stops at the average day; a partial one, or the 4.0 floor, can sit above it.
+    const average = target.hold === 1 && target.high > strainTargetConfig.min + 0.05;
+    return `Your body needs rest today. ${average ? "No more than your average day: keep" : "Keep"} strain under ${fmt1(high)}.`;
+  }
+  if (red) return `Your body needs rest today. Keep strain between ${range.replace(" - ", " and ")}.`;
+  if (at < low) {
+    if ((target.hold ?? 0) >= MOSTLY_HELD) return `Your Recovery is on the low side, so today’s target is a light ${range}. You are at ${fmt1(strain.value)}; less is fine too.`;
     // Strain is logarithmic, so the same gap takes far longer higher up: work it out in load.
     const trimp = (s: number) => strainToTrimp(effortFromStrainScale(s));
     const minutes = Math.max(5, Math.round((trimp(low) - trimp(strain.value)) / ZONE2_LOAD / 5) * 5);
@@ -148,16 +166,22 @@ export function coach(strain: Metric<number>, target: { low: number; high: numbe
     if (minutes > COACH_MAX_MIN) return `${lead}. Reaching it would take over ${COACH_MAX_MIN / 60} hours in heart rate zone 2, so there’s no need to chase it today.`;
     return `${lead}, so about ${minutes} minutes in heart rate zone 2 would put you in range.`;
   }
-  if (strain.value <= high) return `You are inside today’s target of ${range}. More strain from here adds load faster than benefit.`;
-  return "You are past today’s target. Prioritise sleep tonight to recover.";
+  return `You are inside today’s target of ${range}. More strain from here adds load faster than benefit.`;
 }
 
 export const zoneBounds = (lower: number[]): ZoneRow[] =>
   lower.map((min, i) => ({ zone: i + 1, label: ZONE_NAMES[i], min: Math.round(min), max: i < lower.length - 1 ? Math.round(lower[i + 1]) - 1 : null, seconds: 0 }));
 
+/** Load from walking below zone 1, TRIMP, worth a line under the zones. */
+const WALK_NOTE_TRIMP = 2;
+
 /** How the day's zones are set, under the zone rows. */
-export const zoneNote = (row: DayRow | undefined, ctx: QueryCtx) =>
-  `Zones on your heart-rate reserve: resting ${Math.round(row?.s1?.restingHr ?? 0)} to max ${row?.s1?.maxHr ?? ctx.profile.maxHr} bpm.`;
+export function zoneNote(row: DayRow | undefined, ctx: QueryCtx, load?: { trimp?: number | null; seconds?: number[] }) {
+  const base = `Zones on your heart-rate reserve: resting ${Math.round(row?.s1?.restingHr ?? 0)} to max ${row?.s1?.maxHr ?? ctx.profile.maxHr} bpm.`;
+  // Load the zones don't explain is brisk walking under zone 1 (version 65).
+  const inZones = (load?.seconds ?? []).reduce((a, s, i) => a + (s / 60) * (i + 1), 0);
+  return (load?.trimp ?? 0) - inZones >= WALK_NOTE_TRIMP ? `${base} Brisk walking below zone 1 adds Strain without zone time.` : base;
+}
 
 export function zoneRows(row: DayRow | undefined, seconds = row?.s1?.zoneSeconds): Metric<ZoneRow[]> {
   const s1 = row?.s1;

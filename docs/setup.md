@@ -65,6 +65,7 @@ DATA_SOURCE=google
 BETTER_AUTH_SECRET=...                 # openssl rand -base64 32
 GOOGLE_CLIENT_ID=...apps.googleusercontent.com
 GOOGLE_CLIENT_SECRET=...
+ADMIN_EMAILS=you@example.com           # the email you will sign up with: it needs no invite
 ```
 
 Restart `pnpm dev` and open <http://localhost:3000>. **Create account** asks for your name, a username, your email
@@ -85,7 +86,7 @@ days of generated data to your local database: sign in as `demo@pulse.local` / `
 tunnel or proxy to it. Put the secrets in `.env`:
 
 ```sh
-POSTGRES_PASSWORD=...                  # openssl rand -base64 24
+POSTGRES_PASSWORD=...                  # openssl rand -hex 24 (letters and digits: it goes into a URL)
 BETTER_AUTH_SECRET=...                 # openssl rand -base64 32
 ```
 
@@ -225,12 +226,14 @@ list of what's wrong.
 | `ADMIN_EMAILS` | with Google | Comma-separated owner emails: they open the admin panel; on a server with no accounts, they sign up without an invite |
 | `SIGNUP` | no (`invite`) | The starting sign-up mode (`invite`, `open` or `closed`) until an admin changes it in the panel |
 | `DISABLE_SIGNUP` | no (false) | Older setting: `true` is the same as `SIGNUP=closed` |
-| `COACH_LOCAL_URL`, `COACH_LOCAL_MODEL` | no | A model you run (OpenAI-compatible, e.g. Ollama at `http://localhost:11434/v1`), offered in the coach with no key; set both or neither |
+| `COACH_LOCAL_URL`, `COACH_LOCAL_MODEL` | no | A model you run (OpenAI-compatible, e.g. Ollama at `http://localhost:11434/v1`), offered in the coach with no key; set both or neither. In Docker, `localhost` is Pulse's own container: use the model's container name, or `http://host.docker.internal:11434/v1` for one on the host (on Linux, add `extra_hosts: ["host.docker.internal:host-gateway"]` under `pulse` in `compose.override.yaml`) |
 | `SUPPORT_EMAIL` | no | Shown on the forgot-password page so people can ask you for a reset |
-| `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` | no | Turns on notifications ("Recovery ready", "Pulse can't sync", and the coach's optional "Your brief is ready"). Make the keys with `npx web-push generate-vapid-keys`; the subject is `mailto:you@example.com`. Set all three or none |
+| `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` | no | Turns on notifications ("Recovery ready", "Pulse can't sync", and the coach's optional "Your brief is ready"). Make the keys with `npx web-push generate-vapid-keys`; the subject is `mailto:you@example.com`. Set all three or none. Recovery and sync alerts wait from 22:00 to 07:00 |
 | `ANDROID_PACKAGE_NAME`, `ANDROID_CERT_SHA256` | no | Your Android APK's package and signing key fingerprints, served as `/.well-known/assetlinks.json` so the APK opens without a URL bar ([docs/pwa.md](pwa.md#android-apk-with-pwabuilder)). Set both or neither |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | with Google | The OAuth client from step 2 |
 | `APP_URL` | behind a proxy | The public URL |
+| `CLIENT_IP_HEADER` | behind Cloudflare Tunnel | The header your proxy puts the visitor's IP in, for sign-in limits (step 5). Default `x-forwarded-for` |
+| `BACKUP_PASSPHRASE` | no | Encrypts the dumps `scripts/deploy.sh` makes. Keep a copy off the server: without it they can't be restored |
 | `AVATAR_URL` | no | A default avatar photo; a user's Google photo or upload wins |
 
 Each user's time zone is set in onboarding and Settings › Profile, not in the environment. After a move, change it there:
@@ -269,7 +272,8 @@ reads it automatically, and `scripts/deploy.sh` loads it on every deploy.
 
 - **Update:** `scripts/deploy.sh` dumps Postgres, resets the checkout to `origin/main`, rebuilds, waits for the
   health check and rolls back to the previous image if the new one never turns healthy (`COMPOSE_FILE=...` for
-  another compose file, `--help` for options).
+  another compose file, `--help` for options). With a database outside compose it dumps that one, through a temporary
+  `postgres:18-alpine` container. If a deploy fails, fix the cause and run it again. Its dumps are in `backups/`.
 - **Forgotten password:** see [Reset a password](#reset-a-password).
 - **Delete an account:** the user does it in Settings › Account; every row of their data goes with it.
 - **Disconnect Google:** Settings › Data source › Disconnect removes Pulse's access in that Google account too.
@@ -321,10 +325,32 @@ ls -1t "$dir"/pulse-*.dump | tail -n +15 | xargs -r rm -f
 
 - The dump holds every user's health data and their Google refresh tokens. Encrypt anything that leaves the
   machine, for example `age -r <your-age-pubkey> -o "$f.age" "$f"`.
-- To restore: `docker compose stop pulse`, then
-  `docker exec -i pulse-db pg_restore -U pulse -d pulse --clean --if-exists < pulse-YYYY-MM-DD.dump`, then
-  `docker compose start pulse`.
+- `scripts/deploy.sh` also dumps before each deploy, to `backups/`: the last 10, for 14 days at most (older ones go at the
+  next deploy). With `BACKUP_PASSPHRASE` in `.env` they are encrypted and end in `.dump.enc`.
 - Each user can also export their own data as CSV or JSON from More › Your data.
+
+### Restore
+
+Restore into an **empty** database. Restoring over a newer one (after an update added tables) fails halfway, and Pulse
+then won't start. Check that the dump is readable first, since the second step deletes the current data:
+
+```sh
+docker exec -i pulse-db pg_restore --list < pulse-YYYY-MM-DD.dump > /dev/null && echo readable
+
+docker compose stop pulse
+docker exec pulse-db dropdb -U pulse --force pulse
+docker exec pulse-db createdb -U pulse pulse
+docker exec -i pulse-db pg_restore -U pulse -d pulse --exit-on-error < pulse-YYYY-MM-DD.dump
+docker compose start pulse
+```
+
+- The newest version of Pulse updates an older dump when it starts. To go back to the version before a failed update,
+  start the image that `deploy.sh` kept: `docker tag pulse:previous pulse:latest && docker compose up -d --no-build`.
+- Decrypt a `.dump.enc` first (it asks for the passphrase):
+
+  ```sh
+  (umask 077; openssl enc -d -aes-256-cbc -pbkdf2 -iter 600000 -in backups/pre-deploy-....dump.enc -out restore.dump)
+  ```
 
 ## Troubleshooting
 
@@ -335,6 +361,7 @@ ls -1t "$dir"/pulse-*.dump | tail -n +15 | xargs -r rm -f
 | Grant stops working after a week | The consent screen is still in Testing; set it to In production and connect again. |
 | "Too many attempts" at sign-in | Sign-in allows 5 tries a minute per IP; wait a minute. |
 | Server exits at boot with `Invalid configuration` | The message lists each bad variable. |
+| Server exits at boot with `Database migrations were skipped` | A merge brought in migrations dated before the last one applied: see [Merging another copy's database changes](maintainers.md#merging-another-copys-database-changes). |
 | Server exits at boot with a database error | Postgres isn't reachable at `DATABASE_URL`; check `docker compose ps` and `docker compose logs db`. |
 
 Still stuck? Open an issue with the bug template (and no personal data).

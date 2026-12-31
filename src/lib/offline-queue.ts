@@ -1,3 +1,4 @@
+import { isStaleAction, offerReload } from "@/lib/action"
 import { saveJournalEntry } from "@/server/actions/journal"
 
 // Check-in answers saved while the connection was down. They are plain upserts (day, tag, value), so replaying
@@ -24,12 +25,22 @@ const write = (userId: number, q: Queued[]) => {
   }
 }
 
+const same = (a: Queued, b: Queued) => a.day === b.day && a.tag === b.tag && a.value === b.value
+
 export function enqueue(userId: number, entries: Queued[]) {
   const q = read(userId).filter((o) => !entries.some((e) => e.day === o.day && e.tag === o.tag))
   write(userId, [...q, ...entries])
 }
 
+/** Takes an answer off the queue once the server has it; a newer answer queued meanwhile stays. */
+export function dequeue(userId: number, item: Queued) {
+  write(userId, read(userId).filter((o) => !same(o, item)))
+}
+
 export const queued = (userId: number) => read(userId).length
+
+/** The answers for `day` still waiting to be sent: newer than anything the server returns. */
+export const queuedFor = (userId: number, day: string) => read(userId).filter((o) => o.day === day)
 
 let flushing = false
 /** Sends what `userId` queued (call it with the signed-in account); returns how many went through. An entry the server rejects (unknown tag, future day) is dropped; a network failure or a signed-out session keeps the rest for later. */
@@ -42,9 +53,14 @@ export async function flushQueue(userId: number): Promise<number> {
       localStorage.removeItem(LEGACY_KEY)
     } catch {}
     for (const item of read(userId)) {
-      const r = await saveJournalEntry(item).catch(() => null)
+      // Answered again since this flush began: the newer save has it, or a later pass will.
+      if (!read(userId).some((o) => same(o, item))) continue
+      const r = await saveJournalEntry(item).catch((e) => {
+        if (isStaleAction(e)) offerReload()
+        return null
+      })
       if (!r || (!r.ok && r.error.startsWith("Signed out"))) break
-      write(userId, read(userId).filter((o) => !(o.day === item.day && o.tag === item.tag && o.value === item.value)))
+      dequeue(userId, item)
       if (r.ok) sent++
     }
   } finally {

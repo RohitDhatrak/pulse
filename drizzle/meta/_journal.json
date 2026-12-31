@@ -64,6 +64,13 @@
       "when": 1798030207809,
       "tag": "0008_minor_loners",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1798700491664,
+      "tag": "0009_curvy_vance_astro",
+      "breakpoints": true
     }
   ]
 }

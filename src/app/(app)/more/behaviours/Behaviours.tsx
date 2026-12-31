@@ -2,23 +2,124 @@
 
 import * as React from "react"
 import { useRouter } from "next/navigation"
-import { ArrowDown, ArrowUp } from "lucide-react"
+import { ArrowDown, ArrowUp, Ellipsis } from "lucide-react"
 import { toast } from "sonner"
+import { failed, STALE } from "@/lib/action"
 import { cn, moved } from "@/lib/utils"
 import { TAG_GROUPS, tagIcon } from "@/lib/journal"
-import { addCustomTag, reorderBehaviours, setBehaviourHidden } from "@/server/actions/journal"
+import { addCustomTag, deleteBehaviour, renameBehaviour, reorderBehaviours, setBehaviourHidden } from "@/server/actions/journal"
 import type { BehavioursVM } from "@/server/queries/types"
 import { SectionShell } from "@/components/shells/SectionShell"
 import { Button } from "@/components/ui/button"
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Switch } from "@/components/ui/switch"
 
 type Tag = BehavioursVM["tags"][number]
 
+/** A refused name, as the field under it says it. */
+const nameError = (error: string, otherwise: string) =>
+  error === STALE ? STALE : error.startsWith("Tag already exists") ? "That behaviour already exists." : error.startsWith("Too many") ? "You’ve reached the behaviour limit." : error.startsWith("Label needs") ? "Use at least one letter or number." : otherwise
+
+/** Rename and Delete for one of the user's own behaviours. Deleting takes its answers too, so it says how many and asks first. */
+function BehaviourMenu({ tag }: { tag: Tag }) {
+  const router = useRouter()
+  const [open, setOpen] = React.useState<"rename" | "delete" | null>(null)
+  const [label, setLabel] = React.useState(tag.label)
+  const [error, setError] = React.useState<string | null>(null)
+  const [pending, setPending] = React.useState(false)
+  const show = (dialog: "rename" | "delete") => {
+    setLabel(tag.label)
+    setError(null)
+    setOpen(dialog)
+  }
+  const run = async (action: () => ReturnType<typeof deleteBehaviour>, done: string, otherwise: string) => {
+    setPending(true)
+    setError(null)
+    const r = await action().catch(failed("network"))
+    setPending(false)
+    if (!r.ok) return setError(nameError(r.error, otherwise))
+    setOpen(null)
+    toast.success(done)
+    router.refresh()
+  }
+  const rename = (e: React.FormEvent) => {
+    e.preventDefault()
+    const name = label.trim()
+    if (!name) return
+    if (name === tag.label) return setOpen(null)
+    void run(() => renameBehaviour({ tag: tag.tag, label: name }), `Renamed to ${name}`, "Couldn’t rename it. Try again.")
+  }
+  const alert = error && (
+    <p id="behaviour-error" role="alert" className="text-xs leading-4 font-medium text-recovery-red-text">
+      {error}
+    </p>
+  )
+  return (
+    <>
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <Button variant="ghost" size="icon-touch" aria-label={`Options for ${tag.label}`}>
+            <Ellipsis strokeWidth={1.75} />
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end">
+          <DropdownMenuItem onSelect={() => show("rename")}>Rename</DropdownMenuItem>
+          <DropdownMenuItem variant="destructive" onSelect={() => show("delete")}>
+            Delete
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
+      <Dialog open={open === "rename"} onOpenChange={(o) => !o && !pending && setOpen(null)}>
+        <DialogContent showCloseButton={false} className="ring-1 ring-border">
+          <form onSubmit={rename} className="grid gap-4" noValidate>
+            <DialogHeader>
+              <DialogTitle>Rename behaviour</DialogTitle>
+              <DialogDescription>Its past answers stay with it.</DialogDescription>
+            </DialogHeader>
+            <Input aria-label="Name" value={label} onChange={(e) => (setLabel(e.target.value), setError(null))} autoComplete="off" maxLength={32} aria-invalid={!!error} aria-describedby={error ? "behaviour-error" : undefined} className="h-11 text-base" />
+            {alert}
+            <DialogFooter>
+              <Button type="button" variant="secondary" size="touch" onClick={() => setOpen(null)} disabled={pending}>
+                Cancel
+              </Button>
+              <Button type="submit" size="touch" disabled={pending || !label.trim()}>
+                {pending ? "Saving…" : "Save"}
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+      <Dialog open={open === "delete"} onOpenChange={(o) => !o && !pending && setOpen(null)}>
+        <DialogContent showCloseButton={false} className="ring-1 ring-border">
+          <DialogHeader>
+            <DialogTitle>Delete {tag.label}?</DialogTitle>
+            <DialogDescription>
+              {tag.answers
+                ? `Its answers on ${tag.answers} ${tag.answers === 1 ? "day" : "days"} are deleted too, and your insights stop counting them. This can’t be undone. To keep them, turn it off in the list instead.`
+                : "It leaves the check-in. It has no answers to lose."}
+            </DialogDescription>
+          </DialogHeader>
+          {alert}
+          <DialogFooter>
+            <Button variant="secondary" size="touch" onClick={() => setOpen(null)} disabled={pending}>
+              Cancel
+            </Button>
+            <Button variant="outline" size="touch" className="text-recovery-red-text" disabled={pending} onClick={() => void run(() => deleteBehaviour({ tag: tag.tag }), `${tag.label} deleted`, "Couldn’t delete it. Try again.")}>
+              {pending ? "Deleting…" : "Delete"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </>
+  )
+}
+
 /**
- * More › Behaviours (U21): show or hide each behaviour on the check-in sheet, reorder it inside its group, add your
- * own. The list updates in place; a failed write puts it back and says so.
+ * More › Behaviours (U21): show or hide each behaviour on the check-in sheet, reorder it inside its group, add,
+ * rename and delete your own. The list updates in place; a failed write puts it back and says so.
  */
 export function Behaviours({ vm }: { vm: BehavioursVM }) {
   const router = useRouter()
@@ -39,13 +140,13 @@ export function Behaviours({ vm }: { vm: BehavioursVM }) {
     input.current?.focus()
   }
 
-  const write = async (optimistic: Tag[], action: () => Promise<{ ok: boolean }>) => {
+  const write = async (optimistic: Tag[], action: () => Promise<{ ok: boolean; error?: string }>) => {
     const before = tags
     setTags(optimistic)
-    const r = await action().catch(() => ({ ok: false }))
+    const r = await action().catch(failed("network"))
     if (!r.ok) {
       setTags(before)
-      toast.error("Couldn’t save. Try again.")
+      toast.error(r.error === STALE ? STALE : "Couldn’t save. Try again.")
       return
     }
     router.refresh()
@@ -72,9 +173,9 @@ export function Behaviours({ vm }: { vm: BehavioursVM }) {
     if (name.length > 32) return invalid("Use 32 characters or fewer.")
     if (tags.some((t) => t.label.toLowerCase() === name.toLowerCase())) return invalid("That behaviour already exists.")
     setAdding(true)
-    const r = await addCustomTag({ label: name }).catch(() => ({ ok: false as const, error: "network" }))
+    const r = await addCustomTag({ label: name }).catch(failed("network"))
     setAdding(false)
-    if (!r.ok) return invalid(r.error.startsWith("Tag already exists") ? "That behaviour already exists." : r.error.startsWith("Too many") ? "You’ve reached the behaviour limit." : "Couldn’t add it. Try again.")
+    if (!r.ok) return invalid(nameError(r.error, "Couldn’t add it. Try again."))
     setAddError(null)
     setLabel("")
     toast.success(`${name} added`)
@@ -115,6 +216,7 @@ export function Behaviours({ vm }: { vm: BehavioursVM }) {
                           </Button>
                         </span>
                       )}
+                      {!t.isDefault && <BehaviourMenu tag={t} />}
                       <Switch id={switchId} checked={!t.hidden} onCheckedChange={(on) => toggle(t, on)} aria-label={`Show ${t.label} in the check-in`} className="mx-1" />
                     </li>
                   )

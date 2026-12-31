@@ -40,19 +40,24 @@ const failure = (e: unknown): LogResult => {
 
 /**
  * Writes each entry to Google (with `writer`; null keeps it local, as demo mode does), then stores it with the
- * name Google gave it. Entries go in order; one that fails stops the rest, and those already written stay.
+ * name Google gave it. Entries go in order; when one fails, those before it are taken back, so trying again doesn't
+ * save them twice.
  */
 export async function saveEntries(db: Db, userId: number, entries: NewEntry[], o: { tz: Zone; writer: LogWriter | null; now: number }): Promise<LogResult> {
+  const saved: string[] = [];
   for (const e of entries) {
     let googleName: string | null = null;
     try {
       if (o.writer) googleName = await o.writer.create(e.type, toDataPoint(e.type, e.data, e.ts, o.tz));
     } catch (err) {
+      for (const id of saved) await deleteEntry(db, userId, id, o.writer);
       return failure(err);
     }
+    const id = randomUUID();
+    saved.push(id);
     await db
       .insert(loggedEntries)
-      .values({ userId, id: randomUUID(), type: e.type, ts: e.ts, day: localDay(e.ts, o.tz), data: e.data, googleName, createdAt: o.now });
+      .values({ userId, id, type: e.type, ts: e.ts, day: localDay(e.ts, o.tz), data: e.data, googleName, createdAt: o.now });
   }
   return { ok: true };
 }

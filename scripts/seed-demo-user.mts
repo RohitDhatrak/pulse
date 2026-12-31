@@ -6,8 +6,8 @@
 // data up to today. Uses DATABASE_URL.
 import { eq, or } from "drizzle-orm";
 import { getDb, migrateDb } from "../src/server/db";
-import { oauthTokens, user } from "../src/server/db/schema";
-import { DEMO_EMAIL, DEMO_PASSWORD } from "../src/server/demo";
+import { oauthTokens, serverSettings, user } from "../src/server/db/schema";
+import { DEMO_EMAIL, DEMO_LOGIN_KEY, DEMO_PASSWORD } from "../src/server/demo";
 import { ensureDefaultTags } from "../src/server/journalTags";
 import { recompute } from "../src/server/pipeline";
 import { getProfile, saveProfile } from "../src/server/profile";
@@ -18,7 +18,10 @@ const db = getDb();
 await migrateDb(db);
 
 let userId: number;
-if (!target) userId = await ensureDemoUser(db);
+if (!target) {
+  userId = await ensureDemoUser(db);
+  await db.insert(serverSettings).values({ key: DEMO_LOGIN_KEY, value: "on" }).onConflictDoNothing();
+}
 else {
   const [u] = await db.select({ id: user.id }).from(user).where(or(eq(user.email, target), eq(user.username, target)));
   if (!u) {

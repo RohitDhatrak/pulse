@@ -361,11 +361,15 @@ export function activityItem(e: ExerciseRow, row: DayRow | undefined): Extract<T
   return { kind: "activity", id: e.id, day: e.day, name: ACTIVITY_NAME[kind], activityKind: kind, strain, start: ms(e.startTs), end: ms(e.endTs), ...distanceOf(e) };
 }
 
+/** Slower than this (20:00 /km) is a stop-and-go walk: its "85:55 /km" isn't a pace. */
+const MAX_PACE_S = 1200;
+
 /** Distance in km where the workout recorded one, and pace (seconds per km) for runs and walks. */
 export function distanceOf(e: ExerciseRow): { distanceKm: number | null; paceS: number | null } {
   const km = finite(e.distanceM) && e.distanceM > 0 ? e.distanceM / 1000 : null;
   const paced = km !== null && /^(run|walk)$/.test(activityKind(e.type));
-  return { distanceKm: km, paceS: paced ? (e.endTs - e.startTs) / km : null };
+  const pace = paced ? (e.endTs - e.startTs) / km : null;
+  return { distanceKm: km, paceS: pace !== null && pace <= MAX_PACE_S ? pace : null };
 }
 
 /** The day's timeline: main sleep, naps and workouts, in time order. */

@@ -1,13 +1,15 @@
 "use client"
 
 import * as React from "react"
+import { unstable_rethrow } from "next/navigation"
+import { failed } from "@/lib/action"
 import { cn } from "@/lib/utils"
 import { saveProfileAction, type ProfileFormState } from "@/server/actions/profile"
 import { Button } from "@/components/ui/button"
 import { BirthDatePicker } from "./BirthDatePicker"
 import { canonicalZone, describeZone, TimeZoneCombobox } from "./TimeZoneCombobox"
 
-export type ProfileDefaults = { birthDate: string; sex: "male" | "female" | null; maxHr: number | null; heightCm: number | null; timeZone: string | null; /** A zone change already applied "from today on". */ rezoned?: boolean }
+export type ProfileDefaults = { birthDate: string; sex: "male" | "female" | null; maxHr: number | null; heightCm: number | null; /** Google’s height, used while the field is blank. */ googleHeightCm?: number | null; timeZone: string | null; /** A zone change already applied "from today on". */ rezoned?: boolean }
 
 const noSubscribe = () => () => {}
 
@@ -37,6 +39,13 @@ function Field({ id, label, hint, error, optional, children }: { id: string; lab
     </div>
   )
 }
+
+/** The save, with a dropped connection or an outdated page as an error in the form, never the error screen. */
+const save = (prev: ProfileFormState, form: FormData): Promise<ProfileFormState> =>
+  saveProfileAction(prev, form).catch((e) => {
+    unstable_rethrow(e) // onboarding's redirect
+    return failed("Couldn’t save. Check your connection and try again.")(e)
+  })
 
 /** Two radios styled as a segmented control. */
 function Segmented({ name, options, defaultValue }: { name: string; options: [value: string, label: string][]; defaultValue: string | null }) {
@@ -76,7 +85,7 @@ export function ProfileForm({
   onSaved?: () => void
   footer: (pending: boolean) => React.ReactNode
 }) {
-  const [state, action, pending] = React.useActionState<ProfileFormState, FormData>(saveProfileAction, null)
+  const [state, action, pending] = React.useActionState<ProfileFormState, FormData>(save, null)
   const f = state?.ok === false ? state.fields : undefined
   React.useEffect(() => {
     if (state?.ok) onSaved?.()
@@ -90,7 +99,18 @@ export function ProfileForm({
   const described = (id: keyof NonNullable<typeof f>) => ({ "aria-invalid": !!f?.[id] || undefined, "aria-describedby": `${id}-${f?.[id] ? "error" : "hint"}` })
 
   return (
-    <form action={action} className="flex flex-col gap-6" noValidate>
+    <form
+      action={action}
+      // React empties a form after its `action` runs, back to the saved values. Dispatched here instead, a refused save
+      // keeps what was typed; `action` stays for a submit before hydration.
+      onSubmit={(e) => {
+        e.preventDefault()
+        const form = new FormData(e.currentTarget)
+        React.startTransition(() => action(form))
+      }}
+      className="flex flex-col gap-6"
+      noValidate
+    >
       {onboarding && <input type="hidden" name="onboarding" value="1" />}
       <Field id="birthDate" label="Birth date" hint="For heart rate zones, sleep need and Pulse Age." error={f?.birthDate}>
         <BirthDatePicker id="birthDate" name="birthDate" defaultValue={defaults.birthDate} invalid={!!f?.birthDate} describedBy={described("birthDate")["aria-describedby"]} />
@@ -158,8 +178,8 @@ export function ProfileForm({
 
       {!onboarding && (
         <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 sm:gap-4">
-          <Field id="heightCm" label="Height" hint="In cm. Adds lean body mass to Pulse Age." error={f?.heightCm} optional>
-            <input id="heightCm" name="heightCm" type="number" inputMode="decimal" min={100} max={250} step="0.1" placeholder="cm" defaultValue={defaults.heightCm ?? ""} className={FIELD} {...described("heightCm")} />
+          <Field id="heightCm" label="Height" hint={defaults.googleHeightCm ? `In cm. Leave blank to use Google’s ${defaults.googleHeightCm} cm.` : "In cm. Adds lean body mass to Pulse Age."} error={f?.heightCm} optional>
+            <input id="heightCm" name="heightCm" type="number" inputMode="decimal" min={100} max={250} step="0.1" placeholder={defaults.googleHeightCm ? String(defaults.googleHeightCm) : "cm"} defaultValue={defaults.heightCm ?? ""} className={FIELD} {...described("heightCm")} />
           </Field>
           <Field id="maxHr" label="Max heart rate" hint="Leave blank to estimate it from your age." error={f?.maxHr} optional>
             <input id="maxHr" name="maxHr" type="number" inputMode="numeric" min={100} max={240} step="1" placeholder="bpm" defaultValue={defaults.maxHr ?? ""} className={FIELD} {...described("maxHr")} />

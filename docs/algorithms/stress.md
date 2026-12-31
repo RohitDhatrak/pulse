@@ -135,7 +135,8 @@ So the first four days under-report both real stress and everyday background. Th
 - **No HR**, a moving minute, a workout or sleep gives `null` for that minute. These minutes are not counted in any band or in the average.
 - **Missing minute steps** (version 64, `stepsMissing`). When a worn day's per-minute steps add up to under 90 % of its
   daily total, and to at least 300 fewer, every minute is `null`, the row is marked `stepsMissing`, and the day folds
-  null into the baseline. Without a daily total there is nothing to compare, so the day is scored.
+  null into the baseline. Without a daily total there is nothing to compare, so version 71's long-run rule decides. The same goes for a day the person woke to on
+  another clock than the profile's (version 74, a traveller): Google's total is for its own day, which is not this one.
 - **No reference.** With no accepted baseline day and no aggregate today, every minute is `null`.
 - **DST.** Hours are minutes since local midnight ÷ 60, so on a DST day the hours after the change are labelled one off. This is marked with a `ponytail:` comment.
 - **Levels never reach 0 or 3 exactly**, because the logistic is open at both ends.

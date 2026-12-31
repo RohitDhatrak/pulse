@@ -5,10 +5,11 @@ import { useSearchParams } from "next/navigation"
 import { LoaderCircle } from "lucide-react"
 import { toast } from "sonner"
 import { cn } from "@/lib/utils"
+import { failed, isStaleAction, offerReload, STALE } from "@/lib/action"
 import { TAG_GROUPS, tagIcon } from "@/lib/journal"
 import { DAY, formatDay } from "@/lib/format"
 import { haptic } from "@/lib/haptics"
-import { enqueue } from "@/lib/offline-queue"
+import { dequeue, enqueue, queuedFor } from "@/lib/offline-queue"
 import { addDays, parseDay } from "@/lib/url"
 import { addCustomTag, loadCheckIn, saveJournalEntry } from "@/server/actions/journal"
 import type { JournalVM } from "@/server/queries/types"
@@ -129,6 +130,8 @@ export function CheckInSheet() {
   const tags = data?.tags ?? []
   const saved = data?.checkIn.entries ?? {}
   const dirty = Object.keys(values).some((t) => values[t] !== saved[t])
+  /** Nothing answered and nothing to clear: saving would store nothing, so it isn't offered. */
+  const empty = !!data && !dirty && Object.values(values).every((v) => v === undefined)
   // Unknown until the server has chosen the day (no `?d=`): no label rather than a guess.
   const shownDay = data?.day ?? (explicit ? day : null)
   const dayLabel = shownDay ? formatDay(shownDay, DAY.short) : ""
@@ -157,14 +160,24 @@ export function CheckInSheet() {
       .then((r) => {
         if (!live) return
         if (!r.ok) return setLoadError(true)
-        setData(r.data)
-        setValues({ ...r.data.checkIn.entries })
+        // Answers still waiting on this device are newer than the server's.
+        const entries = { ...r.data.checkIn.entries }
+        for (const q of userId === undefined ? [] : queuedFor(userId, r.data.day)) {
+          if (q.value === null) delete entries[q.tag]
+          else entries[q.tag] = Number(q.value)
+        }
+        setData({ ...r.data, checkIn: { ...r.data.checkIn, entries } })
+        setValues({ ...entries })
       })
-      .catch(() => live && setLoadError(true))
+      .catch((e) => {
+        if (!live) return
+        if (isStaleAction(e)) offerReload()
+        setLoadError(true)
+      })
     return () => {
       live = false
     }
-  }, [request])
+  }, [request, userId])
 
   // The URL drives the sheet. Back with unsaved answers asks first; "Keep editing" pushes the entry again.
   const [seen, setSeen] = React.useState(false)
@@ -221,23 +234,34 @@ export function CheckInSheet() {
     setSaving(true)
     setSaveError(false)
     const changes = changedEntries(values, data.checkIn.entries)
-    let sent = 0
+    const items = changes.map(([tag, value]) => ({ day: data.day, tag, value }))
+    // Queued before sending, so an older answer waiting on this device can never be sent after (over) these.
+    const waiting = userId === undefined ? [] : queuedFor(userId, data.day)
+    if (userId !== undefined) enqueue(userId, items)
     try {
       if (!navigator.onLine) throw new Error("offline")
-      for (; sent < changes.length; sent++) {
-        const [tag, value] = changes[sent]
-        const r = await saveJournalEntry({ day: data.day, tag, value })
-        if (!r.ok) return setSaveError(true)
+      for (const item of items) {
+        const r = await saveJournalEntry(item)
+        if (!r.ok) {
+          // Refused, not lost: the sheet still has the answers, and the queue goes back to what it held.
+          if (userId !== undefined) {
+            items.forEach((i) => dequeue(userId, i))
+            enqueue(userId, waiting)
+          }
+          return setSaveError(true)
+        }
+        if (userId !== undefined) dequeue(userId, item)
       }
       haptic()
       finish()
       toast.success("Check-in saved")
-    } catch {
-      // A Server Action throws only when it can't reach the server: keep what wasn't sent on this device and send it
-      // when the connection is back (PwaRuntime flushes the queue).
-      if (userId !== undefined) enqueue(userId, changes.slice(sent).map(([tag, value]) => ({ day: data.day, tag, value })))
+    } catch (e) {
+      // A Server Action throws when it can't reach the server, or when the server runs a newer build: what wasn't sent
+      // stays queued on this device, and AppLifecycle sends it when the connection is back or the app reloads.
+      const stale = isStaleAction(e)
       finish()
-      toast("Saved on this device", { description: "It sends when you’re back online." })
+      toast("Saved on this device", { description: stale ? "It sends after you reload Pulse." : "It sends when you’re back online." })
+      if (stale) offerReload()
     } finally {
       setSaving(false)
     }
@@ -248,15 +272,15 @@ export function CheckInSheet() {
     const name = label.trim()
     if (!name) return
     if (name.length > 32) return invalid("Use 32 characters or fewer.")
-    const key = name.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "")
-    if (tags.some((t) => t.tag === key || t.label.toLowerCase() === name.toLowerCase())) return invalid("That behaviour already exists.")
+    if (tags.some((t) => t.label.toLowerCase() === name.toLowerCase())) return invalid("That behaviour already exists.")
     setAdding(true)
-    const r = await addCustomTag({ label: name }).catch(() => ({ ok: false as const, error: "network" }))
+    const r = await addCustomTag({ label: name }).catch(failed("network"))
     setAdding(false)
-    if (!r.ok) return invalid(r.error.startsWith("Tag already exists") ? "That behaviour already exists." : r.error.startsWith("Too many") ? "You’ve reached the behaviour limit." : "Couldn’t add it. Try again.")
+    if (!r.ok) return invalid(r.error === STALE ? STALE : r.error.startsWith("Tag already exists") ? "That behaviour already exists." : r.error.startsWith("Too many") ? "You’ve reached the behaviour limit." : "Couldn’t add it. Try again.")
     setAddError(null)
     setLabel("")
     // A new behaviour starts as "Yes": you add one because you just did it.
+    setData((d) => d && { ...d, tags: [...d.tags, { tag: r.data.tag, label: name, group: "custom", isDefault: false, hidden: false }] })
     setValues((v) => ({ ...v, [r.data.tag]: 1 }))
   }
 
@@ -276,7 +300,8 @@ export function CheckInSheet() {
                 <AlertDescription className="text-recovery-red-text">Couldn’t save. Check your connection and try again.</AlertDescription>
               </Alert>
             )}
-            <Button size="sheet" onClick={save} disabled={saving || !data} aria-live="polite">
+            {empty && <p className="text-center text-[13px] leading-[18px] text-muted-foreground">Answer at least one behaviour to save.</p>}
+            <Button size="sheet" onClick={save} disabled={saving || !data || empty} aria-live="polite">
               {saving ? "Saving…" : "Save check-in"}
             </Button>
           </>

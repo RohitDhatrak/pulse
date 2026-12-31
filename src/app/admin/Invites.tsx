@@ -3,6 +3,7 @@
 import * as React from "react"
 import { Check, Copy, LoaderCircle } from "lucide-react"
 import { toast } from "sonner"
+import { failed } from "@/lib/action"
 import { createInviteAction } from "@/server/actions/admin"
 import type { InviteRow } from "@/server/admin"
 import { cn } from "@/lib/utils"
@@ -21,7 +22,7 @@ export function NewInvite({ signup }: { signup: "invite" | "open" | "closed" }) 
     const form = e.currentTarget
     const label = String(new FormData(form).get("label") ?? "").trim()
     start(async () => {
-      const r = await createInviteAction(label).catch(() => ({ ok: false as const, error: "Couldn’t reach Pulse. Try again." }))
+      const r = await createInviteAction(label).catch(failed("Couldn’t reach Pulse. Try again."))
       if (!r.ok) return void toast.error(r.error)
       form.reset()
       setCopied(false)

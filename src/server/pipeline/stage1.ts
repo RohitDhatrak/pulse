@@ -2,7 +2,7 @@
 // caches each day's strain, activities, session resting HR and per-minute series.
 import { eq, sql } from "drizzle-orm";
 import type { Db } from "../db";
-import { dailyScores, intradayDirty } from "../db/schema";
+import { dailyScores } from "../db/schema";
 import { readHr, readSamples } from "../samples";
 import { addDays, localMidnight, zoneOn } from "../time";
 import { hrRecovery } from "@/core/scoring/hrRecovery";
@@ -48,18 +48,20 @@ function stage1Key(data: Data, day: string, opts: PipelineOptions) {
   );
 }
 
+/** Heart rate read past a workout's end, for its heart rate recovery. */
+const WORKOUT_TAIL_S = 330;
+
 export async function stage1(db: Db, data: Data, opts: PipelineOptions): Promise<string[]> {
   const { userId } = opts;
   const ds = dailyScores;
-  const [storedRows, dirtyRows] = await Promise.all([
-    db.select({ day: ds.day, v: ds.scoringVersion, key: sql<string | null>`${ds.strain}->>'key'` }).from(ds).where(eq(ds.userId, userId)),
-    db.select({ day: intradayDirty.day }).from(intradayDirty).where(eq(intradayDirty.userId, userId)),
-  ]);
+  const storedRows = await db.select({ day: ds.day, v: ds.scoringVersion, key: sql<string | null>`${ds.strain}->>'key'` }).from(ds).where(eq(ds.userId, userId));
   // A row written under another scoring version is stale whatever its key says.
   const stored = new Map(storedRows.map((r) => [r.day, r.key && r.v === SCORING_VERSION ? r.key : null]));
-  const dirty = new Set(dirtyRows.map((r) => r.day));
-  // A night that starts before midnight reads the previous day's HR for its resting HR.
+  const dirty = new Set(storedRows.filter((r) => r.v === 0).map((r) => r.day)); // claimDirty's marks
+  // A night that starts before midnight reads the previous day's HR for its resting HR, and a workout that crosses
+  // midnight reads the next day's HR and steps for its own Strain.
   for (const d of [...dirty]) {
+    if (data.exercisesByDay.get(addDays(d, -1))?.some((e) => e.endTs + WORKOUT_TAIL_S > data.dayStart(d))) dirty.add(addDays(d, -1));
     const main = data.mainOf.get(addDays(d, 1));
     if (main && main.startTs < data.dayStart(addDays(d, 1))) dirty.add(addDays(d, 1));
   }
@@ -76,7 +78,7 @@ export async function stage1(db: Db, data: Data, opts: PipelineOptions): Promise
       const end = data.dayStart(addDays(day, 1));
       const main = data.mainOf.get(day);
       const exs = data.exercisesByDay.get(day) ?? [];
-      return { day, start, end, main, exs, lo: Math.min(start, main?.startTs ?? start), hi: Math.max(end, ...exs.map((e) => e.endTs + 330)) };
+      return { day, start, end, main, exs, lo: Math.min(start, main?.startTs ?? start), hi: Math.max(end, ...exs.map((e) => e.endTs + WORKOUT_TAIL_S)) };
     });
     // ponytail: one range per batch, so scattered dirty days read the HR between them too; split on gaps if that bites.
     const lo = Math.min(...batch.map((b) => b.lo));
@@ -90,8 +92,8 @@ export async function stage1(db: Db, data: Data, opts: PipelineOptions): Promise
     for (const b of batch) {
       const steps = between(stepsAll, b.start, b.hi).map((s) => ({ ts: s.ts, steps: s.v }));
       const r = stage1Day(data, b.day, b.start, b.end, b.main, b.exs, between(hrAll, b.lo, b.hi), steps, keys.get(b.day)!, opts);
-      // Stage 1 never stamps scoring_version (a new row gets 0) and leaves intraday_dirty alone: stage 2 does
-      // both when it commits, so a crash between the stages still shows up in needsRecompute.
+      // Stage 1 never stamps scoring_version (new and marked rows stay at 0): stage 2 does when it commits, so a crash
+      // between the stages still shows up in needsRecompute.
       scores.push({ userId, day: b.day, scoringVersion: 0, strain: r.s1, activities: r.activities, sessionRhrBpm: r.sessionRhr });
       series.push({ day: b.day, kind: "hr", data: r.hrSeries }, { day: b.day, kind: "still_hr", data: r.still }, { day: b.day, kind: "load", data: r.load }, { day: b.day, kind: "steps", data: r.steps });
     }

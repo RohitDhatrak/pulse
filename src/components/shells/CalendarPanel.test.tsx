@@ -1,11 +1,12 @@
-import { fireEvent, render, screen } from "@testing-library/react"
+import { fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { describe, expect, it, vi } from "vitest"
 import { Dialog } from "@/components/ui/dialog"
 import { CalendarPanel } from "./CalendarPanel"
 import { ShellStatusProvider } from "./ShellStatus"
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }))
-vi.mock("@/server/actions/calendar", () => ({ loadCalendarMonth: async () => ({ days: [] }) }))
+const load = vi.hoisted(() => vi.fn(async (): Promise<{ days: { day: string; recovery: number; strain: null; sleep: null }[] }> => ({ days: [] })))
+vi.mock("@/server/actions/calendar", () => ({ loadCalendarMonth: load }))
 
 const panel = (selected: string, onSelect = vi.fn()) => {
   render(
@@ -32,4 +33,23 @@ describe("CalendarPanel Today", () => {
     fireEvent.click(screen.getByRole("button", { name: "Previous month" }))
     expect(screen.getByRole("button", { name: "Back to today" })).toBeInTheDocument()
   })
+})
+
+it("opening it again loads the month again, so new scores show", async () => {
+  const at = (open: boolean) => (
+    <ShellStatusProvider value={{ mode: "demo", sync: { state: "ok", lastSuccessAt: 1 }, connection: "connected", today: "2026-10-03", firstDay: "2026-04-06" }}>
+      <Dialog open={open}>
+        <CalendarPanel selected="2026-10-03" context="recovery" onSelect={vi.fn()} />
+      </Dialog>
+    </ShellStatusProvider>
+  )
+  load.mockClear()
+  const { rerender } = render(at(true))
+  await waitFor(() => expect(load).toHaveBeenCalledTimes(1))
+  rerender(at(false))
+  await waitFor(() => expect(screen.queryByRole("grid")).toBeNull())
+  load.mockResolvedValueOnce({ days: [{ day: "2026-10-02", recovery: 71, strain: null, sleep: null }] })
+  rerender(at(true))
+  expect(await screen.findByRole("button", { name: /Oct.* 2.*Recovery 71%/ })).toBeInTheDocument()
+  expect(load).toHaveBeenCalledTimes(2)
 })

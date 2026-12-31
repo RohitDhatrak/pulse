@@ -254,8 +254,19 @@ describe("a day that calls for rest gets a rest day's range (SCORING_VERSION 67)
         expect(T(t.high)).toBeLessThanOrEqual(Math.max(c.trainingDayShare * T(t.base), T(c.min)) + 0.1);
         expect(t.high).toBeLessThanOrEqual(target({ priorLoad: pattern(w), recovery: R }).high);
         expect(t.low).toBeLessThan(t.high);
+        expect(t.high, "a high usual load does not raise a sick day (74)").toBeLessThanOrEqual(c.illMaxStrain + 0.01);
       }
     }
+    expect(target({ priorLoad: pattern([400, 400, 400, 400, 400, 400, 400]), recovery: 90, unwell: true }).high).toBeCloseTo(c.illMaxStrain, 1);
+  });
+
+  it("the very light user's range is as smooth at the red edge as elsewhere, and says how much was held (74)", () => {
+    const at = (R: number) => target({ priorLoad: pattern([9, 1, 1, 9, 1, 1, 1]), recovery: R });
+    expect(at(34).low - at(33.9).low).toBeLessThan(0.05);
+    expect(at(34).high - at(33.9).high).toBeLessThan(0.05);
+    expect(at(20)).toMatchObject({ easy: "red", hold: 1 });
+    expect(at(38).hold).toBeGreaterThan(0);
+    expect(at(90)).not.toHaveProperty("hold");
   });
 
   it("someone who never moves still gets a range, up to Strain 4", () => {

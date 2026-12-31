@@ -17,6 +17,11 @@ describe("readiness-based coaching", () => {
     expect(trainingGuidance({ ...ready, loadStatus: "high_risk" }).training).toBe("rest_or_easy");
     expect(trainingGuidance({ ...ready, strain: 14 }).training).toBe("no_extra_load");
   });
+  it("a rest-day target rules out building, whatever the Recovery; past the target still comes first", () => {
+    expect(trainingGuidance({ ...ready, restDay: true })).toMatchObject({ training: "rest_or_easy" });
+    expect(trainingGuidance({ ...ready, restDay: true, strain: 14 }).training).toBe("no_extra_load");
+    expect(suggestionsFor({ ...signals, restDay: true }).find((s) => s.key === "training")?.text).toBe("What easy activity makes sense today?");
+  });
   it("missing or provisional readiness cannot give a green-light prescription", () => {
     expect(trainingGuidance({ ...ready, recovery: null }).training).toBe("ask_and_go_cautiously");
     expect(trainingGuidance({ ...ready, provisional: true }).readiness).toBe("uncertain");

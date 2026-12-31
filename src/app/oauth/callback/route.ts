@@ -2,7 +2,6 @@ import { NextResponse, type NextRequest } from "next/server";
 import { requestUser } from "@/server/auth";
 import { getConfig } from "@/server/config";
 import { getDb } from "@/server/db";
-import { connectedGoogleEmail, forgetSyncedData, setGoogleAccount } from "@/server/avatar";
 import { appOrigin, consumeState, exchangeCode, GoogleError, redirectUri } from "@/server/sources/google/oauth";
 import { requestSync } from "@/server/worker";
 
@@ -28,15 +27,14 @@ export async function GET(request: NextRequest) {
   const code = params.get("code");
   if (!code) return back("access_denied");
   try {
-    const previous = await connectedGoogleEmail(db, userId);
-    const account = await exchangeCode(db, userId, { google, redirectUri: redirectUri(origin), code });
-    // Another Google account than the last one: what the old one synced is cleared, so two accounts never mix.
-    if (previous !== null && previous !== account.email) await forgetSyncedData(db, userId);
-    await setGoogleAccount(db, userId, account);
+    // Another Google account than the last one also clears what the old one synced.
+    await exchangeCode(db, userId, { google, redirectUri: redirectUri(origin), code });
     // Start the import now, not at the next timer tick. Fire-and-forget, so the redirect doesn't wait on the sync.
     requestSync({ userId, force: true });
     return back("connected");
   } catch (err) {
+    // Another account that skipped the consent screen: ask again with it, the only way to a refresh token of its own.
+    if (err instanceof GoogleError && err.code === "needs_consent") return NextResponse.redirect(`${origin}/oauth/start?switch=1`, 302);
     // GoogleError messages hold a status and code only; anything else is logged by name alone.
     console.error(`[oauth] callback failed: ${err instanceof GoogleError ? err.message : (err as Error)?.name}`);
     return back(err instanceof GoogleError ? err.code : "error");

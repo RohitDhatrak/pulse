@@ -17,7 +17,7 @@ export async function POST(req: NextRequest) {
   if (!user) return Response.json({ ok: false, error: "Signed out. Sign in again." }, { status: 401, headers: NO_STORE });
   const sub = Subscription.safeParse(await req.json().catch(() => null));
   if (!sub.success) return Response.json({ ok: false, error: "Bad subscription" }, { status: 400, headers: NO_STORE });
-  await saveSubscription(getDb(), user.userId, sub.data);
+  await saveSubscription(getDb(), user.userId, sub.data, undefined, user.sessionId ?? null);
   return Response.json({ ok: true }, { headers: NO_STORE });
 }
 

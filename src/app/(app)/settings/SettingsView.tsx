@@ -12,7 +12,7 @@ import { GoogleFit } from "@/components/brand/GoogleFit"
 import { Mark } from "@/components/brand/Mark"
 import { AppSettings, SignOutForm } from "./AppSettings"
 import { DataFrom } from "./DataFrom"
-import { AvatarButtons, ChangePasswordButton, DeleteAccountButton, DisconnectButton, EditProfileButton, SwitchGoogleButton, ThemePicker } from "./SettingsClient"
+import { AvatarButtons, ChangePasswordButton, DeleteAccountButton, DisconnectButton, EditProfileButton, RemovePhotoButton, SwitchGoogleButton, ThemePicker } from "./SettingsClient"
 import { CAPTION } from "@/components/metrics/primitives"
 
 /** yyyy-MM-dd of an epoch-ms instant (the date input's max; a day early or late across zones only bounds the picker). */
@@ -60,6 +60,7 @@ export function Account({ account }: { account: SettingsAccount }) {
       <div className="mt-4 grid grid-cols-2 gap-2">
         {own && <AvatarButtons />}
         {own && <ChangePasswordButton />}
+        {own && account.customPhoto && <RemovePhotoButton />}
         {account.admin && (
           <Button asChild variant="secondary" size="touch" className="col-span-2 w-full">
             <a href="/admin">Admin panel</a>
@@ -237,7 +238,7 @@ export function Profile({ profile }: { profile: SettingsVM["profile"] }) {
     ["Birth date", formatDay(profile.birthDate, DAY.full)],
     ["Age", String(profile.age)],
     ["Sex", profile.sex === "male" ? "Male" : "Female"],
-    ["Height", profile.heightCm ? `${profile.heightCm}\u00a0cm` : "Not set"],
+    ["Height", profile.heightCm ? `${profile.heightCm}\u00a0cm${profile.heightFromGoogle ? ", from Google" : ""}` : "Not set"],
     ["Max heart rate", `${profile.maxHr}\u00a0bpm, ${profile.maxHrSource}`],
     ["Time zone", profile.timeZone],
   ]
@@ -248,7 +249,7 @@ export function Profile({ profile }: { profile: SettingsVM["profile"] }) {
       title="Profile"
       action={
         <EditProfileButton
-          defaults={{ birthDate: profile.birthDate, sex: profile.sex, maxHr: profile.maxHrSource === "set" ? profile.maxHr : null, heightCm: profile.heightCm, timeZone: profile.timeZone, rezoned: profile.rezoned }}
+          defaults={{ birthDate: profile.birthDate, sex: profile.sex, maxHr: profile.maxHrSource === "set" ? profile.maxHr : null, heightCm: profile.heightFromGoogle ? null : profile.heightCm, googleHeightCm: profile.heightFromGoogle ? profile.heightCm : null, timeZone: profile.timeZone, rezoned: profile.rezoned }}
         />
       }
     >

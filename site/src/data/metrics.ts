@@ -287,7 +287,7 @@ const META: Record<string, Meta> = {
   },
   "training-balance": {
     title: "Training balance: acute:chronic workload ratio (ACWR)",
-    description: "Pulse compares your heart-rate load over the last 7 days with the last 28 to show whether your load is balanced, rising fast or dropping off.",
+    description: "Pulse compares your heart-rate load of about the last week with that of about the last six weeks to show whether your load is balanced, rising fast or dropping off.",
     keywords: ["acute chronic workload ratio", "acwr calculator", "am i overtraining"],
     shot: "laptop-trends",
     scale: {
@@ -306,10 +306,10 @@ const META: Record<string, Meta> = {
   "journal-impact": {
     slug: "behaviour-insights",
     title: "Behaviour insights: how habits go with next-day scores",
-    description: "Pulse compares days you logged a behaviour with days you did not, and shows the difference in next-day Recovery, HRV and sleep with a bootstrap interval.",
+    description: "Pulse compares days you logged a behaviour with days you did not, and shows the difference in next-day Recovery, HRV and sleep with a 90% range.",
     keywords: ["does alcohol affect hrv", "habit journal for recovery", "habit tracking recovery"],
     shot: "phone-journal",
-    sources: [{ label: "Efron B, Tibshirani RJ. An Introduction to the Bootstrap. Chapman & Hall, 1993", url: "https://doi.org/10.1201/9780429246593" }],
+    sources: [{ label: "Welch BL. The generalization of 'Student's' problem when several different population variances are involved. Biometrika 1947;34(1-2):28-35", url: "https://doi.org/10.1093/biomet/34.1-2.28" }, { label: "Benjamini Y, Hochberg Y. Controlling the false discovery rate. J R Stat Soc B 1995;57(1):289-300", url: "https://doi.org/10.1111/j.2517-6161.1995.tb02031.x" }],
     related: ["recovery", "hrv", "sleep"],
   },
   "sleep-consistency": {
@@ -416,10 +416,10 @@ const EXTRA_DOCS: (ScoreDoc & Meta)[] = [
   {
     slug: "resting-heart-rate",
     name: "Resting heart rate",
-    summary: "Your lowest sleeping heart rate, and the vital most scores lean on.",
+    summary: "Your heart rate at rest, and the vital most scores lean on.",
     href: "/health/monitor",
     title: "Resting heart rate on the Fitbit Air: how Pulse measures it",
-    description: "How Pulse takes resting heart rate from Fitbit Air sleep data, and how it feeds Recovery, Strain, the Health Monitor and Pulse Age.",
+    description: "Where Pulse gets your resting heart rate from the Fitbit Air, by day and during sleep, and how it feeds Recovery, Strain, the Health Monitor and Pulse Age.",
     keywords: ["fitbit air resting heart rate", "sleeping heart rate", "what is a good resting heart rate"],
     shot: "laptop-health-monitor",
     sources: [S.zhang2016, S.altini2021, S.noop],

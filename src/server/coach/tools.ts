@@ -9,8 +9,8 @@ import { trainingGuidance } from "@/core/algorithms/coaching";
 import type { Metric } from "@/lib/reasons";
 import { getActivities } from "../queries/activities";
 import { getActivity } from "../queries/activity";
-import { energyBankVM } from "../queries/home";
-import { dayStartOf, firstDay, loadDays, maybe, meanSd, todayOf, type QueryCtx } from "../queries/common";
+import { energyBankVM, illnessRaised } from "../queries/home";
+import { dayStartOf, firstDay, loadDays, maybe, meanSd, stressReason, todayOf, type QueryCtx } from "../queries/common";
 import { acwrStatus, getFitness, getHealthHub, getMonitor } from "../queries/health";
 import { getJournalInsights } from "../queries/journal";
 import { getRecovery } from "../queries/recovery";
@@ -69,7 +69,7 @@ export async function trendDigest(ctx: QueryCtx, metric: TrendMetricKey, start?:
       const partial = !!m.partialToday && day === todayOf(ctx);
       const v = partial ? null : m.pick(row);
       const rec = row.recovery;
-      const reason = metric === "recovery" && rec?.reason ? rec.reason : "no_data";
+      const reason = metric === "recovery" && rec?.reason ? rec.reason : metric === "stress" ? stressReason(row) : "no_data";
       out.push({ day, ...num(maybe(v, reason, !!m.provisional?.(row)), 1), ...(partial && { excludedPartialDay: true }) });
     }
     return out;
@@ -86,7 +86,7 @@ export async function dayDigest(ctx: QueryCtx, day: string) {
   return {
     day,
     isToday: rec.isToday,
-    guidance: trainingGuidance({ recovery: rec.recovery.value, provisional: rec.recovery.provisional, sleepPerformance: sleep.performance.value, strain: strain.strain.value, targetHigh: strain.target.value?.high ?? null, loadStatus: rows.get(day)?.trainingLoad?.acwr == null ? null : acwrStatus(rows.get(day)!.trainingLoad!.acwr!).status }),
+    guidance: trainingGuidance({ recovery: rec.recovery.value, provisional: rec.recovery.provisional, sleepPerformance: sleep.performance.value, strain: strain.strain.value, targetHigh: strain.target.value?.high ?? null, restDay: !!strain.target.value?.easy, loadStatus: rows.get(day)?.trainingLoad?.acwr == null ? null : acwrStatus(rows.get(day)!.trainingLoad!.acwr!).status }),
     recovery: {
       ...num(rec.recovery),
       unit: "%",
@@ -110,7 +110,8 @@ export async function dayDigest(ctx: QueryCtx, day: string) {
       scale: "0-21",
       soFar: strain.soFar,
       target: strain.target.value ? [round(strain.target.value.low, 1), round(strain.target.value.high, 1)] : null,
-      ...(strain.target.value?.easy && { restDay: strain.target.value.easy === "illness" ? "illness_signal" : "red_recovery" }),
+      ...(strain.target.value?.easy && { restDay: strain.target.value.easy === "red" ? "red_recovery" : illnessRaised(rows.get(day)?.healthMonitor ?? null) ? "illness_signal" : "logged_illness" }),
+      ...(strain.stepsMissing && { stepsMissing: true }),
       coachLine: strain.coach,
     },
     energyBank: { value: bank.value ? { current: round(bank.value.current), charged: round(bank.value.charged), drained: round(bank.value.drained), asOf: bank.value.until, ...(bank.value.stepsMissing && { stepsMissing: true }) } : null, reason: bank.reason, provisional: bank.provisional },

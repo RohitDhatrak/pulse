@@ -1,14 +1,14 @@
 // The sync worker: every 15 minutes it walks the users with something to sync, one after another, so one person's
 // backfill can't flood Google's per-project quota for everyone. Per user: pull, then recompute. A Postgres advisory
 // lock per user keeps two processes (a second replica, a dev server beside a probe) off the same user.
-import { asc, isNull } from "drizzle-orm";
+import { asc, DrizzleQueryError, isNull } from "drizzle-orm";
 import pg from "pg";
 import { getConfig } from "./config";
 import { errorText, type Db, getDb, row, sql } from "./db";
 import { oauthTokens } from "./db/schema";
 import { ensureDefaultTags } from "./journalTags";
 import { recomputeIfNeeded } from "./pipeline";
-import { notifyBrief, notifyRecovery, notifySyncProblem } from "./push";
+import { notifyBrief, notifyLostAccess, notifyRecovery, notifySyncProblem } from "./push";
 import { GoogleError } from "./sources/google/oauth";
 import { googleSource, lostGrant } from "./sources/google/sync";
 import { ensureDemoUser, seedSource } from "./sources/seed/generate";
@@ -29,8 +29,8 @@ type WorkerDeps = {
   recompute: (userId: number, changed: boolean) => Promise<void>;
   /** The users a scheduled cycle syncs, in order. */
   users: () => Promise<number[]>;
-  /** Runs `fn` holding the user's lock; false (fn not run) when another process holds it. */
-  lock?: (userId: number, fn: () => Promise<void>) => Promise<boolean>;
+  /** Runs `fn` holding the user's lock; false (fn not run) when another process holds it. `queue: false` also gives up when too many runs are going. */
+  lock?: (userId: number, fn: () => Promise<void>, o?: { queue?: boolean }) => Promise<boolean>;
   intervalMs?: number;
   log?: Pick<Console, "info" | "error">;
 };
@@ -65,8 +65,9 @@ export function createWorker({ name, source, recompute, users, lock = (_, fn) =>
         s.lastError = null;
       }
     } catch (err) {
-      s.lastError = errorText(err);
-      log.error(`[worker] user ${userId} run failed: ${s.lastError}`);
+      const text = errorText(err);
+      s.lastError = err instanceof DrizzleQueryError ? "[worker] run: database_error" : text; // Settings shows this one
+      log.error(`[worker] user ${userId} run failed: ${text}`);
     } finally {
       s.lastRunAt = Date.now();
       s.running = false;
@@ -122,7 +123,7 @@ export function createWorker({ name, source, recompute, users, lock = (_, fn) =>
       s.liveAt = Date.now();
       s.live = (async () => {
         try {
-          await lock(userId, () => source.pullHeartRate!(userId));
+          await lock(userId, () => source.pullHeartRate!(userId), { queue: false });
         } catch (err) {
           if (err instanceof GoogleError && (err.status === 429 || err.code === "auth_revoked" || err.code === "not_connected")) s.liveStopped = true;
           log.error(`[worker] user ${userId} live heart rate failed: ${errorText(err)}`);
@@ -142,13 +143,32 @@ export function createWorker({ name, source, recompute, users, lock = (_, fn) =>
 
 export type Worker = ReturnType<typeof createWorker>;
 
+/** Syncs at once, over all users; more wait their turn. */
+const MAX_RUNS = 4;
+const lockPools = new WeakMap<pg.Pool, pg.Pool>();
+/**
+ * The connections that hold locks, apart from the app's pool: a run keeps its lock's connection while its queries need
+ * others, so with one shared pool enough runs at once took every connection and none could finish.
+ */
+function lockPoolOf(pool: pg.Pool): pg.Pool {
+  let p = lockPools.get(pool);
+  if (!p) {
+    lockPools.set(pool, (p = new pg.Pool({ ...pool.options, max: MAX_RUNS, connectionTimeoutMillis: 0 })));
+    p.on("error", (err) => console.error(`[worker] idle lock connection lost: ${errorText(err)}`));
+  }
+  return p;
+}
+
 /**
  * Runs `fn` holding a session advisory lock on (LOCK_KEY, userId). A session lock lives on one connection, so on
- * a pool it takes a dedicated client for the lock and its release; PGlite (tests) is one session anyway.
+ * a pool it takes a dedicated client for the lock and its release; PGlite (tests) is one session anyway. At most
+ * MAX_RUNS at once: others wait, or with `queue: false` are refused.
  */
-export async function withUserLock(db: Db, userId: number, fn: () => Promise<void>): Promise<boolean> {
-  const pool = (db as unknown as { $client?: unknown }).$client;
-  if (pool instanceof pg.Pool) {
+export async function withUserLock(db: Db, userId: number, fn: () => Promise<void>, { queue = true } = {}): Promise<boolean> {
+  const appPool = (db as unknown as { $client?: unknown }).$client;
+  if (appPool instanceof pg.Pool) {
+    const pool = lockPoolOf(appPool);
+    if (!queue && pool.idleCount === 0 && pool.totalCount >= MAX_RUNS) return false;
     const client = await pool.connect();
     // The lock's connection sits idle for the whole run. If it drops, Postgres frees the lock; without a listener
     // the drop would be an uncaught exception.
@@ -222,8 +242,13 @@ export function startWorker() {
       await notifyRecovery(getDb(), userId);
       await notifyBrief(getDb(), userId);
     },
-    users: google ? grantees : async () => [await demoUser()],
-    lock: (userId, fn) => withUserLock(getDb(), userId, fn),
+    users: google
+      ? async () => {
+          await notifyLostAccess(getDb()); // these users are no longer in the cycle
+          return grantees();
+        }
+      : async () => [await demoUser()],
+    lock: (userId, fn, o) => withUserLock(getDb(), userId, fn, o),
   });
   g.__pulseWorker.start();
 }

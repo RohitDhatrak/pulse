@@ -27,10 +27,11 @@ try {
     if (updated.rowCount === 0) {
       await db.query(`insert into account (account_id, provider_id, user_id, password, updated_at) values ($1, 'credential', $2, $3, now())`, [String(id), id, hash]);
     }
+    await db.query(`delete from push_subscriptions where user_id = $1`, [id]);
     await db.query(`delete from session where user_id = $1`, [id]);
     await db.query("commit");
     console.log(`Temporary password for ${email}: ${temp}`);
-    console.log("Every session of this account is signed out. Sign in with it, then change it in Settings › Account.");
+    console.log("Every session of this account is signed out and its notifications are off. Sign in with it, then change it in Settings › Account.");
   }
 } finally {
   await db.end();

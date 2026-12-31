@@ -131,7 +131,7 @@ Sampling: dominant-colour and median probes with PIL on the full-resolution capt
 
 ### 2.2 Text tiers
 
-Unchanged from v1 (values and contrast checks hold on the v2 surfaces; `--secondary` rows at `#3b4244` give `--foreground` 10.8 : 1 and `--muted-foreground` 4.6 : 1).
+Unchanged from v1 (values and contrast checks hold on the v2 surfaces; `--secondary` rows at `#3b4244` give `--foreground` 10.8 : 1; `--muted-foreground` is only 3.8 : 1 there, so inside `.bg-secondary` it is `#a9aeb3`, 4.6 : 1, and in light `#5f696f`, 4.6 : 1).
 
 | Token | Tailwind | Value | Sampled | Contrast on `--card` / on `--background-top` | Use |
 |---|---|---|---|---|---|
@@ -1201,7 +1201,7 @@ Purpose: copy and icon for every reason code. The single source of reason copy i
 | Reason | Icon | Short (dial centre, tile) | Long (line, sheet) | Shown as |
 |---|---|---|---|---|
 | `calibrating` | `Hourglass` | Calibrating | Calibrating: {n} nights left (`n = 1`: "Calibrating: 1 night left") | Empty dial track |
-| `provisional` (flag, not a reason) | none | tag "Provisional" | Based on fewer than 14 nights. It firms up as your baseline fills in. | The number with a "Provisional" tag |
+| `provisional` (flag, not a reason) | none | tag "Provisional" | Based on a short history. It firms up as your baseline fills in. | The number with a "Provisional" tag |
 | `no_hrv_last_night` | `HeartPulse` | No HRV last night | No HRV last night (needs about 3 h of sleep) | Empty track |
 | `awaiting_sleep_sync` | `RefreshCw` | Waiting for sleep | Waiting for last night's sleep to sync | Empty track |
 | `insufficient_hr_data` | `Activity` | Not enough data | Not enough heart-rate data | Empty track |
@@ -1225,7 +1225,7 @@ Two components the screens need that the plan's table does not list (§11, D4).
 
 ```
  ╭─ 1 px gradient hairline (insight-from → insight-to) ─────╮
- │ Steady and healthy                                       │  optional title, body-strong
+ │ Holding steady                                           │  optional title, body-strong
  │ Your HRV is above your baseline while resting heart rate │  body, max 4 lines on phone
  │ and sleep are typical, which lifted Recovery today.      │
  │ SEE WHAT SHAPED IT  →                                    │  optional action, link-action role
@@ -1781,7 +1781,7 @@ Shell: `DetailShell title="Sleep" dateSwitcher={{ mode: "day" }} info={How Sleep
 | Slot | Component | Copy | Empty / reason |
 |---|---|---|---|
 | hero | ScoreDial `sleep lg` | value; "Sleep performance" | `awaiting_sleep_sync` (today before sync), `band_not_worn` (past) |
-| summary | Card with KeyStatRow rows with `status` segments; legend inset "Poor · Sufficient · Optimal" with swatches | "Hours vs. needed" %, "Sleep consistency" %, "Sleep efficiency" %, "Restorative sleep" % | per-row reason |
+| summary | Card with KeyStatRow rows with `status` segments; legend inset "Poor · Sufficient · Optimal" with swatches | "Hours vs. usual need" %, "Sleep consistency" %, "Sleep efficiency" %, "Restorative sleep" % | per-row reason |
 | insight | InsightCard | e.g. "Your sleep was sufficient. Consistency is the easiest win: you went to bed 70 minutes later than usual." | hidden in reason |
 | primary | SectionShell `card` "Sleep stages" + Hypnogram, then stage rows | stage rows (KeyStatRow row, no arrow): "Awake" `7%` caption "Typical 5-10%", "REM" `22%` "Typical 20-25%", "Light" `51%` "Typical 45-55%", "Deep" `20%` "Typical 13-23%"; each row's value in `--stage-*` colour swatch (8 px square before the label) | Hypnogram empty copy |
 | secondary 1 | SectionShell `card` "Hours vs. need" | value `7:12` (stat value tile role) + " of 8:24 needed" (stat unit); need breakdown rows (caption-size rows with `font-numeric` values): "Baseline need 8:00", "Yesterday's strain +0:12", "Sleep debt +0:12", "Naps −0:00" | calibrating under 7 nights: "Your need settles after 7 nights. Using 8:00 until then." |
@@ -1983,7 +1983,7 @@ Shell: `DetailShell title="Healthspan" subtitle="Next update in {n} days" dateSw
 │ PACE OF AGING                              │ on the ground
 │ Slow            0.8x               Fast    │
 │ |||||||||||||||||█|||||||||||||||||||||    │
-│ ╭ Steady and healthy. Your Pace of… ────╮ │
+│ ╭ Holding steady. Your Pace of… ────────╮ │
 │ [The reference app AGE HISTORY]                        │
 │ Sleep          ▼ 6 month avg. ▲ 30 day avg.│
 │ [HOURS OF SLEEP  ▮▮▮▮▮▮▮▮▮▮▮▮  +0.3 years] │
@@ -2001,7 +2001,7 @@ Shell: `DetailShell title="Healthspan" subtitle="Next update in {n} days" dateSw
 |---|---|---|---|
 | hero | Orb: `relative mx-auto grid size-60 place-content-center rounded-full bg-radial from-optimal/35 via-optimal/10 to-transparent ring-1 ring-optimal/60 md:size-70`; inside `29.9` (dial-hero role) + "Pulse Age" (dial-label) + delta "2.3 years younger" (`font-numeric` number + body, `text-optimal`; older `text-warning`; same `text-foreground-secondary`); under the orb caption "Your age: 32.2" | n/a | under 20 days: tag "Provisional" and caption "Healthspan firms up after 20 days of data."; no data: orb ring only, `--`, "Healthspan needs 20 days of data." |
 | summary | Card: "Pace of Aging" (card title) + TickScale `marker` −1.0x to 3.0x, leading "Slow" (`Turtle`), trailing "Fast" (`Rabbit`), end labels "−1.0x", "1.0x", "3.0x" | caption "Compares your last 30 days with your 6-month Pulse Age. Your usual ups and downs count as 1.0x." (second sentence since scoring version 62) | under 6 months: tag "Provisional" + caption "Pace of Aging uses a 6-month window. It firms up as history builds." |
-| insight | InsightCard with title | e.g. title "Steady and healthy", body "Your Pace of Aging slowed by 0.4x this week, mostly from more time in zones 1-3." | hidden when no data |
+| insight | InsightCard with title | e.g. title "Holding steady", body "Your Pace of Aging slowed by 0.4x this week, mostly from more time in zones 1-3." | hidden when no data |
 | primary | SectionShell `card` "Pulse Age history" + TrendChart `colorBy="single"` (weekly points, line), with a `ReferenceLine` at chronological age labelled "Your age" | n/a | "History builds one week at a time." |
 | secondary 1 | SectionShell `card` "Sleep" + ContributorRow `healthspan` × 2 | "Hours of sleep" `h:mm` per night, "Sleep consistency" % | per-row reason |
 | secondary 2 | SectionShell `card` "Strain" + ContributorRow × 4 | "Time in zones 1-3" `h:mm` per week, "Time in zones 4-5" `h:mm` per week, "Strength activity time" `h:mm` per week, "Daily steps" | |
@@ -2032,7 +2032,7 @@ Phone, 390:
 │ │−1.0x            1.0x              3.0x │ │
 │ │Compares your last 30 days with …       │ │
 │ └────────────────────────────────────────┘ │
-│ ╭ Steady and healthy. Your Pace of… ────╮ │
+│ ╭ Holding steady. Your Pace of… ────────╮ │
 │ ┌ the reference app AGE HISTORY ─────────────────────┐ │
 │ └────────────────────────────────────────┘ │
 │ ┌ SLEEP ─────────────────────────────────┐ │
@@ -2619,7 +2619,7 @@ Laptop, 1440 (Settings: two columns; More: the same lists at max 720 px, left-al
 
 **v2 delta**: every paragraph below is shown in an `InfoDialog` (§4.8), not a sheet.
 - **Strain Target (sheet from the summary row):** "Your Strain Target is a range for today, set from your Recovery and your training load over the last 28 days. Inside it, training builds fitness without digging a recovery hole."
-- **Provisional tag (tooltip and sheet line):** "Based on fewer than 14 nights. It firms up as your baseline fills in."
+- **Provisional tag (tooltip and sheet line):** "Based on a short history. It firms up as your baseline fills in."
 - **Baseline stale tag:** "Your baseline has 14 nights or more missing. Scores firm up as new nights arrive."
 - **Updated tag:** "Updated after a late sync added data."
 - **Demo chip (tooltip):** "You're looking at generated demo data."
@@ -2953,6 +2953,7 @@ Rows overridden by v2: **D2** (TopBar part only, V3), **B1** (V10), **CAL6** (of
 | MD1 | Dashboard rows, phone tiles, Strain's summary rows and Trends' "Details" link open the screen the metric belongs to (`/strain`, `/journal`, `/health/healthspan`, `/health/monitor`) | **Every metric without a richer screen opens its own detail screen**, `/metric/[key]?d=&r=` (`src/server/queries/metric.ts`, research in `docs/research/metric-detail-patterns.md`). Covered: Steps, Calories, Weight, Body fat and every `EXTRA_METRICS` entry (`DETAIL_KEYS`); Recovery, Sleep, Strain, HRV and resting HR (→ Recovery), respiratory rate, SpO2 and skin temperature (→ Health Monitor) keep their screens. *Shell, every metric*: DetailShell titled with the metric, the day switcher under the header; a hero with the day's value (64 px), "So far" on today's running total, a StatusChip with the difference from the 30-day average (good / bad tone by the metric's direction; hidden on a running total, which would always read "below"), and the average as a caption. A reading metric (weight, body fat, glucose, core temperature) shows the latest reading on or before the day, labelled "Latest reading, Sun, Sep 6". Then *History*: TrendChart W / M / 6M / 1Y over 365 days ending on the day (today's running total a gap, Trends' rule), beside (from 1280 px) a stats card for the chart's range (`?r=`, read on the client so it follows the toggle at once): daily average vs. the range before, total (summable metrics), highest and lowest with their dates, days with data "28 of 30". Then *About*: what the number is and where it comes from (Google Health roll-up, phone or Fitbit, logs). No data ever: one EmptyState card in place of history and sections ("Open Journal" for nutrition). *Per metric* (`CONFIG` in the query): Steps: steps by hour (`steps_minutes`, scaled so the hours add up to the day's total, since per-minute steps take the maximum across devices; `docs/data-notes.md`; beside the hero on laptop), "7,000-step days" (current and longest streak, days reached in 30; 7,000 is the Lancet Public Health 2025 reference, said to be a reference, not a goal) with a 7,000 line on history, weekday pattern (12 weeks). Distance: history stacked workouts (exercise distance) over everyday; weekday pattern. Floors, elevation: weekday pattern. Active minutes, AZM: "This week" against 150 min (WHO) with a meter, the last 12 weeks as columns (met weeks coloured) and "Target met in n of 12"; minutes by intensity (activity levels, or Google's zone minutes for AZM). Light activity: minutes by intensity. Sedentary time: movement by hour and the longest daytime (07:00-22:00) stretch without steps; minutes by intensity. Calories: Strain's active-over-resting stack; workouts with their kcal and their share of active calories. Active calories: workouts. Water: the day's logged entries. Calories eaten: eaten vs. burned, macros, entries. Protein, carbs, fat: macros (grams, share of macro calories, protein against 0.8 g/kg of the latest weight), entries. Weight, body fat: a 7-day average line over history (TrendChart `smooth`), change over 30 and 90 days, the last 8 readings. Average HR, glucose, core temperature: the usual range (mean ± 1 σ, 90 days) shaded on history, "Unusual days" beyond 2 σ. Swim strokes: the shell. New kit: `ColumnChart` (Recharts category columns with a highlight and a dashed target line) for the hourly, weekday and weekly views. TrendChart: `smooth`; a stacked chart draws its total as a line on 6M and 1Y, and its legend shows the range's average split under "Average". Links: My Dashboard rows, the phone tiles, Strain's Steps and extras rows (now links), Trends' "Details" and Health Monitor's Measurements rows open `/metric/<key>` with the day. `EXTRA_METRICS` entries carry their editor `group` instead of an `href` (CD2(a)'s "group follows href" is replaced); Weight and Body fat no longer link to Pulse Age | Owner request 2026-10-03: "each component should have its detail page, with its old charts", tailored per metric. The Google Health app and other health apps open a metric into its day, then W / M / Y history, with targets only where they mean something (research doc) |
 | AU1 | §7.2 Recovery trend; §7.3 Strain Coach; MD1's Active Zone Minutes | **Algorithm audit 2026-12-24.** Recovery's trend (daily view) ends with a legend line: a change of up to about 7 points a day can be measurement noise. On a rest-day target (`easy`) the Strain Coach gives the top as a ceiling and says why, and Home's title is "Take it easy today" for an illness signal. Active Zone Minutes' breakdown shows "Heart rate zones 1-3" and "4-5", Pulse's own zones as on Strain, not Google's (whose light zone holds the whole day). Pulse Age's strength row keeps its 40-minute target, though its years count from none. |
 | AU2 | §7.2 Tomorrow's forecast; §7.3 Strain Target row; §7.1 and §7.4 Tonight's sleep | **Known issues of the same audit.** The forecast's caption gives its range ("Likely between 31% and 91%: about 8 mornings in 10 land in that range"). On a rest day the Strain Target row reads "Up to 6.5", and Home's banner says the same. Tonight's sleep adds "You usually wake between 06:20 and 08:05." when that range is an hour or more. |
+| AU3 | §5.1 dial target; §7.2, §7.3, §7.11 and the reports | **App audits 2026-12-24 and -25.** On a rest day the Strain dial's band runs from 0 to the limit and has no goal tick (`targetCeiling`); its name says "rest day, up to 6.5". Two values that read the same get no arrow, and a change is the difference of the numbers shown. Running totals on metric screens say "So far today". Strain and Steps say when Google has no minute-by-minute steps. A pace slower than 20:00 /km isn't shown. A report is in progress until its last day is over, and Home on a past day links to its own week's report. The noise note reads: one night can be off by about 7 points, so about 10 from one day to the next can be noise. |
 | MD2 | CD2(d): dials note "No band data: Sleep, Recovery and Strain need your Fitbit"; section "Today from your phone" with aside "vs. 30-day average" | The note is "No band data yet" with a trailing info icon, one line from 320 px; the whole line opens an info card ("No band data yet": the dials need the Fitbit's heart rate; Home shows what the phone counts). The leading reason icon stays where every dial note has it. The section is "From your phone" on every day, aside "vs. 30-day avg" (no wrap), so the header is one line at 320-430 px | Owner's 412 px screenshot: the long note wrapped to two lines and pushed its icon to the far left; the section title wrapped beside its caption |
 
 

@@ -4,6 +4,7 @@ import * as React from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { toast } from "sonner"
+import { failed } from "@/lib/action"
 import type { ActionResult } from "@/server/actions/journal"
 import { deleteAllChatsAction, removeProviderAction, setConsentAction, setPreferencesAction } from "@/server/actions/coach"
 import type { ProviderOption } from "@/server/coach/options"
@@ -35,7 +36,7 @@ export function CoachSettings({ setup, providers, providerLabel, notifications }
   }, [])
   const act = (p: () => Promise<ActionResult>, ok: string, done?: () => void) =>
     start(async () => {
-      const r = await p().catch((): ActionResult => ({ ok: false, error: "Couldn’t reach Pulse. Try again." }))
+      const r = await p().catch(failed("Couldn’t reach Pulse. Try again."))
       if (!r.ok) return void toast.error(r.error)
       done?.()
       toast.success(ok)
@@ -90,11 +91,16 @@ export function CoachSettings({ setup, providers, providerLabel, notifications }
                     id="coach-brief"
                     type="time"
                     className="w-28"
+                    key={setup.briefMinute ?? "off"}
                     defaultValue={clock(setup.briefMinute)}
                     disabled={pending}
-                    onChange={(e) => {
-                      const [h, m] = e.target.value.split(":").map(Number)
-                      if (e.target.value) act(() => setPreferencesAction({ briefMinute: h * 60 + m }), "Brief time saved.")
+                    // Saved once the time is finished (left, or Enter): typing 07:30 passes through other valid times.
+                    onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
+                    onBlur={(e) => {
+                      const v = e.target.value
+                      if (!v || v === clock(setup.briefMinute)) return
+                      const [h, m] = v.split(":").map(Number)
+                      act(() => setPreferencesAction({ briefMinute: h * 60 + m }), "Brief time saved.")
                     }}
                   />
                   {setup.briefMinute !== null && (

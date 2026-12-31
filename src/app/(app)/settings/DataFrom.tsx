@@ -5,6 +5,7 @@ import { Smartphone } from "lucide-react"
 import { toast } from "sonner"
 import { cn } from "@/lib/utils"
 import { DAY, formatDay } from "@/lib/format"
+import { failed } from "@/lib/action"
 import { dismissDeviceSwitchAction, setDataFromAction } from "@/server/actions/profile"
 import type { SettingsVM } from "@/server/queries/types"
 import { SectionShell } from "@/components/shells/SectionShell"
@@ -27,7 +28,7 @@ export function DataFrom({ vm, today }: { vm: SettingsVM["dataFrom"]; today: str
   const [pending, setPending] = React.useState(false)
   const run = async (fn: () => Promise<{ ok: boolean; error?: string }>, done: string) => {
     setPending(true)
-    const r = await fn().catch(() => ({ ok: false, error: "Couldn’t save. Check your connection and try again." }))
+    const r = await fn().catch(failed("Couldn’t save. Check your connection and try again."))
     setPending(false)
     if (!r.ok) return toast.error(r.error ?? "Couldn’t save")
     toast.success(done)

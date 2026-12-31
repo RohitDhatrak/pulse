@@ -454,6 +454,14 @@
   --page-ground: var(--ground-healthspan);
 }
 
+/* Captions on the lighter `bg-secondary` rows: the grey is 3.8 : 1 there (4.2 in light), under the 4.5 minimum. */
+.bg-secondary {
+  --muted-foreground: #a9aeb3;
+}
+:root.light .bg-secondary {
+  --muted-foreground: #5f696f;
+}
+
 @layer base {
   * {
     @apply border-border outline-ring/50;

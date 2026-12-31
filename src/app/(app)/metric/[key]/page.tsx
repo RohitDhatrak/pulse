@@ -44,10 +44,10 @@ export default async function MetricPage({ params, searchParams }: PageProps<"/m
   const [first, ...rest] = vm.sections
   const lead = first?.kind === "hourly" && !empty ? first : null
   const more = lead ? rest : vm.sections
-  // Rounded as the chip shows it, so 0.04 km reads "+0.04", not "0.00".
+  // The difference of the two averages as shown, so equal numbers never get an arrow.
   const k = vm.format === "decimal2" ? 100 : vm.format === "decimal1" ? 10 : 1
   const deltas = Object.fromEntries(
-    RANGES.map((r) => [r, vm.ranges[r].average === null || vm.ranges[r].prior === null ? null : Math.round((vm.ranges[r].average! - vm.ranges[r].prior!) * k) / k]),
+    RANGES.map((r) => [r, vm.ranges[r].average === null || vm.ranges[r].prior === null ? null : (Math.round(vm.ranges[r].average! * k) - Math.round(vm.ranges[r].prior! * k)) / k]),
   ) as Record<TrendRange, number | null>
   const stats = { ranges: vm.ranges, format: vm.format, unit: vm.unit, direction: vm.direction, total: vm.total }
 
@@ -119,7 +119,8 @@ function Hero({ vm }: { vm: MetricDetailVM }) {
       <MetricState metric={vm.value} skeleton={null} renderReason={(r) => <ReasonPlaceholder reason={r} size="lg" className="py-3" />}>
         {(value) => {
           const avg = vm.average
-          const t = avg !== null ? deltaTone(vm.direction, value, avg, vm.sd) : null
+          const same = avg !== null && formatValue(vm.format, value) === formatValue(vm.format, avg)
+          const t = avg === null ? null : same ? ({ dir: "flat", tone: "neutral" } as const) : deltaTone(vm.direction, value, avg, vm.sd)
           const diff = avg !== null ? value - avg : null
           return (
             <>

@@ -280,8 +280,9 @@ const scope = (sel) => {
 }
 // Viewport units become units of the screen (the frame's 390 x 794 or 1440 x 900), set on `.kit`.
 const units = (body) => body.replace(/(-?\d*\.?\d+)(?:d|s|l)?v(h|w)\b/g, (_, n, a) => `calc(var(--kit-v${a}) * ${n})`)
-// Breakpoints answer to the screen's width, not the site's window.
-const atRule = (a) => (/^@media .*\bwidth\b/.test(a) ? a.replace(/^@media/, "@container kit") : a)
+// Breakpoints answer to the screen's width, not the site's window. A production build writes `not all and (…)`, which
+// a container query doesn't allow.
+const atRule = (a) => (/^@media .*\bwidth\b/.test(a) ? a.replace(/^@media/, "@container kit").replace("not all and ", "not ") : a)
 
 // The three dials, each the hero of its own phone screen, for the landing page's dial row.
 const PARTS = [

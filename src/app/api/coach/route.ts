@@ -6,11 +6,15 @@ import { z } from "zod";
 import { requestUser } from "@/server/auth";
 import { coachHistory } from "@/server/coach/history";
 import { coachInstructions } from "@/server/coach/instructions";
-import { allowRequest, coachModel, loadChat, saveChat } from "@/server/coach/store";
+import { allowRequest, coachModel, openChat, saveChat } from "@/server/coach/store";
 import { coachTexts } from "@/server/coach/texts";
 import { coachTools } from "@/server/coach/tools";
 import { getDb } from "@/server/db";
 import { ctxOf } from "@/server/queries/common";
+
+/** The longest question (the composer stops at 2,000 characters) and the largest request, in bytes. */
+const MAX_TEXT = 8_000;
+const MAX_BODY = 128 * 1024;
 
 /**
  * One request per turn: the chat id and the newest user message (the server holds the history). `trigger` and
@@ -20,7 +24,7 @@ import { ctxOf } from "@/server/queries/common";
 const Body = z
   .object({
     id: z.string().regex(/^[\w-]{8,64}$/),
-    message: z.object({ id: z.string().min(1).max(100), role: z.literal("user"), parts: z.array(z.unknown()).min(1).max(20) }).passthrough(),
+    message: z.object({ id: z.string().min(1).max(100), role: z.literal("user"), parts: z.array(z.object({ type: z.literal("text"), text: z.string().max(MAX_TEXT) })).min(1).max(20) }).passthrough(),
     trigger: z.enum(["submit-message", "regenerate-message"]).default("submit-message"),
     messageId: z.string().min(1).max(100).optional(),
   })
@@ -45,6 +49,22 @@ function historyFor(saved: UIMessage[], b: Pick<z.infer<typeof Body>, "message" 
   return i >= 0 ? saved.slice(0, i) : saved;
 }
 
+/** The request's JSON, or null when it isn't JSON or is over MAX_BODY (the rest is never read). */
+async function readBody(req: Request): Promise<unknown> {
+  if (!req.body) return null;
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  try {
+    for await (const chunk of req.body as unknown as AsyncIterable<Uint8Array>) {
+      if ((size += chunk.byteLength) > MAX_BODY) return null;
+      chunks.push(chunk);
+    }
+    return JSON.parse(Buffer.concat(chunks).toString("utf8"));
+  } catch {
+    return null;
+  }
+}
+
 const fail = (status: number, error: string) => Response.json({ error }, { status });
 
 export async function POST(req: Request) {
@@ -55,7 +75,7 @@ export async function POST(req: Request) {
   if ("problem" in m) return m.problem === "no_access" ? fail(404, "not_found") : fail(409, "key");
   if (!allowRequest(user.userId)) return fail(429, "limit");
 
-  const body = Body.safeParse(await req.json().catch(() => null));
+  const body = Body.safeParse(await readBody(req));
   if (!body.success) return fail(400, "bad_request");
   const { id } = body.data;
   const ctx = await ctxOf(db, user.userId).catch(() => null);
@@ -63,9 +83,10 @@ export async function POST(req: Request) {
 
   const texts = await coachTexts(db); // the admin dashboard's wording, read per request
   const tools = coachTools(ctx, texts);
-  const previous = historyFor((await loadChat(db, user.userId, id)) ?? [], body.data);
+  const opened = await openChat(db, user.userId, id);
+  const previous = historyFor(opened?.messages ?? [], body.data);
   if (!previous) return fail(400, "bad_request");
-  const incoming: UIMessage = { id: body.data.message.id, role: "user", parts: body.data.message.parts as UIMessage["parts"] };
+  const incoming: UIMessage = { id: body.data.message.id, role: "user", parts: body.data.message.parts };
   const messages = await validateUIMessages({ messages: [...previous, incoming], tools }).catch(() => null);
   if (!messages) return fail(400, "bad_request");
 
@@ -88,7 +109,9 @@ export async function POST(req: Request) {
       originalMessages: history.saved,
       generateMessageId: () => crypto.randomUUID(),
       onEnd: async ({ messages: all }) => {
-        await saveChat(db, user.userId, id, all);
+        // A plain new question added itself and its answer; an edit or a new answer replaced saved messages.
+        const added = previous.length === (opened?.messages.length ?? 0) ? all.length - previous.length : 0;
+        await saveChat(db, user.userId, id, all, opened, added);
         console.info(`[coach] user ${user.userId} via ${m.provider}: ${Date.now() - started} ms`);
       },
       onError: (e) => {

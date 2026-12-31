@@ -44,7 +44,7 @@ const HERO = "font-numeric text-[32px] leading-9 font-bold tracking-[-0.01em]"
 
 /** the reference app's "Hours of sleep" [latest-sleep-stages-1]: time asleep, the arrow against the prior 30 nights and their mean under it. */
 function HoursHero({ h }: { h: SleepHours }) {
-  const t = h.average === null ? undefined : deltaTone(GOOD_DIRECTION.hours, h.asleepMin, h.average, h.sd)
+  const t = h.average === null || hmm(h.asleepMin) === hmm(h.average) ? undefined : deltaTone(GOOD_DIRECTION.hours, h.asleepMin, h.average, h.sd)
   const sentence = statSentence({
     label: "Hours of sleep",
     valueText: durationWords(h.asleepMin),

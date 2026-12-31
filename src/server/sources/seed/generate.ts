@@ -534,6 +534,8 @@ export function generateDay(ctx: Ctx, i: number) {
     /** The day's floors, climbed in step with the steps. */
     floors: Math.round(clamp((sev > 0 ? 2 : b.weekend ? 9 : 7) + 3 * x.g(), 0, 30)),
     worn: worn.includes(1),
+    /** Minutes of the day whose steps are never stored (SCENARIO.stepsGap). */
+    stepsGap: i === SCENARIO.stepsGap.day ? [SCENARIO.stepsGap.fromHour * 60, SCENARIO.stepsGap.toHour * 60] : [0, 0],
     sleeps,
     exercises: exerciseRows,
     nightly: lastNight && {
@@ -670,7 +672,7 @@ async function writeDays(db: Db, userId: number, gs: Day[], now: number, synced:
       if (g.bpm[s] && ts >= after) hr.push({ ts, v: g.bpm[s] });
     }
     for (let m = 0; m < g.steps.length && g.start + (m + 1) * 60 <= now; m++) {
-      if (g.steps[m] && g.start + (m + 1) * 60 > after) steps.push({ ts: g.start + m * 60, v: g.steps[m] });
+      if (g.steps[m] && !(m >= g.stepsGap[0] && m < g.stepsGap[1]) && g.start + (m + 1) * 60 > after) steps.push({ ts: g.start + m * 60, v: g.steps[m] });
     }
     if (hr.length + steps.length > before) dirty.push({ userId, day: g.day });
   }

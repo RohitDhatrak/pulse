@@ -26,23 +26,15 @@ export const connectedGoogleEmail = async (db: Db, userId: number): Promise<stri
 /** The connected Google account's display name, from the last Connect Google. */
 export const ownerName = async (db: Db, userId: number): Promise<string | null> => (await google(db, userId))?.name ?? null;
 
-/** Records which Google account the grant belongs to; a missing name or photo keeps the previous one. */
-export async function setGoogleAccount(db: Db, userId: number, a: { email: string; name: string | null; picture: string | null }) {
-  await db
-    .update(oauthTokens)
-    .set({ googleEmail: a.email, ...(a.name && { googleName: a.name }), ...(a.picture && { googlePicture: a.picture }) })
-    .where(eq(oauthTokens.userId, userId));
-}
-
 /**
  * Clears what the user's previous Google account synced, so a switch starts a fresh import and two accounts'
  * data never mix. Journal entries, the profile, the dashboard and an uploaded avatar stay. Only this user's rows.
- * Call it once the new account is stored (exchangeCode): a sync still running for the old one then writes nothing more.
+ * exchangeCode calls it in the transaction that stores the new account, after that write: a sync still running for the
+ * old one then writes nothing more.
  */
 export async function forgetSyncedData(db: Db, userId: number) {
   await db.transaction(async (tx) => {
     for (const t of SYNCED_TABLES) await tx.delete(t).where(eq(t.userId, userId));
-    await tx.update(oauthTokens).set({ googleName: null, googlePicture: null }).where(eq(oauthTokens.userId, userId));
   });
 }
 

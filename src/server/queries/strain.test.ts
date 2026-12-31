@@ -124,6 +124,27 @@ describe("a rest day's target is a ceiling (audit 2026-12-24, issue 3)", () => {
     expect(coach(ok(4.3), { low: 5.6, high: 6.5 }, undefined, false)).toContain("below it");
   });
 
+  it("past the limit it says so, instead of still asking to stay under it", () => {
+    expect(coach(ok(9), rest, undefined)).toContain("past 6.5");
+    expect(coach(ok(9), { low: 5.6, high: 6.5 }, { recovery: { value: 20 } } as never)).toContain("Today called for rest");
+  });
+
+  it("names the average day only when the hold is complete", () => {
+    expect(coach(ok(1), { ...rest, hold: 1 }, undefined)).toContain("No more than your average day");
+    expect(coach(ok(1), { ...rest, hold: 0.4 }, undefined)).toBe("Your body needs rest today. Keep strain under 6.5.");
+    expect(coach(ok(1), { low: 3, high: 4, easy: "red", hold: 1 }, undefined)).not.toContain("average");
+  });
+
+  it("a mostly held yellow day gets no plan for reaching the range", () => {
+    expect(coach(ok(1), { low: 5.6, high: 6.5, hold: 0.8 }, undefined)).toContain("less is fine too");
+    expect(coach(ok(1), { low: 5.6, high: 6.5, hold: 0.2 }, undefined)).not.toContain("less is fine");
+  });
+
+  it("compares the numbers as shown", () => {
+    expect(coach(ok(7.16), { low: 7.2, high: 8.2 }, undefined, false)).toContain("inside it");
+    expect(coach(ok(8.24), { low: 7.2, high: 8.2 }, undefined, false)).toContain("inside it");
+  });
+
   it("today it never asks for more strain", () => {
     for (const easy of ["red", "illness"] as const) expect(coach(ok(0), { ...rest, easy }, undefined)).not.toMatch(/zone 2|Reaching/);
   });

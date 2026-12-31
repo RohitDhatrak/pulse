@@ -2,7 +2,7 @@
 export type Term = { term: string; id: string; definition: string; metric?: string }
 
 export const GLOSSARY: Term[] = [
-  { term: "Acute:chronic workload ratio (ACWR)", id: "acwr", metric: "training-balance", definition: "Your average daily heart-rate load over the last 7 days divided by your average over the last 28. 1.0 means this week matches your usual load." },
+  { term: "Acute:chronic workload ratio (ACWR)", id: "acwr", metric: "training-balance", definition: "Your recent daily heart-rate load divided by your longer-term load. Both fade gradually: about a week for the recent one, six weeks for the longer one. 1.0 means your recent load matches your usual." },
   { term: "Baseline", id: "baseline", definition: "Your own normal for a vital, built from earlier nights only: a running average that leans on the last two weeks and clips extreme nights. Pulse compares each night with it rather than with other people." },
   { term: "Energy Bank", id: "energy-bank", metric: "energy-bank", definition: "A 0-100% estimate of the energy left in your day. It starts from Recovery and sleep, drains with time awake, steps, heart-rate load and stress, and recharges with calm minutes and naps." },
   { term: "Fitbit Air", id: "fitbit-air", definition: "Google's screenless fitness band. It records heart rate, sleep and other vitals and syncs them to the Google Health app, which is where Pulse reads them from." },
@@ -15,18 +15,18 @@ export const GLOSSARY: Term[] = [
   { term: "Max heart rate", id: "max-heart-rate", metric: "strain", definition: "The highest heart rate you can reach. Pulse uses the value you set, or estimates it as 208 minus 0.7 times your age." },
   { term: "Pace of Aging", id: "pace-of-aging", metric: "pulse-age", definition: "How fast your Pulse Age is changing: your last 30 days compared with your last 6 months, beyond your usual ups and downs. Below 1.0x means the recent month looks younger." },
   { term: "Provisional", id: "provisional", definition: "Pulse's label for a score computed before it has enough of your history to be reliable. Pulse shows no number at all when it has too little data, rather than a guess." },
-  { term: "Pulse Age", id: "pulse-age", metric: "pulse-age", definition: "An estimate of how old your body behaves, from nine habits and vitals compared with a fit person of your age and sex. Built on population studies, not a clinical test." },
+  { term: "Pulse Age", id: "pulse-age", metric: "pulse-age", definition: "An estimate of how old your body behaves, from nine habits and vitals compared with a person of your age and sex who meets health guidelines. Built on population studies, not a clinical test." },
   { term: "Recovery", id: "recovery", metric: "recovery", definition: "A 0-100% score each morning of how ready your body is for strain, from HRV, resting heart rate, sleep, respiratory rate and skin temperature against your baselines." },
-  { term: "Resting heart rate", id: "resting-heart-rate", metric: "resting-heart-rate", definition: "Your heart rate at rest. Pulse takes the lowest 5-minute average during your main sleep." },
+  { term: "Resting heart rate", id: "resting-heart-rate", metric: "resting-heart-rate", definition: "Your heart rate at rest. Pulse uses Google's daily value, and for Recovery the lowest 5-minute average of your main sleep once it has 14 nights of history." },
   { term: "Restorative sleep", id: "restorative-sleep", metric: "sleep", definition: "Deep and REM sleep as a share of time asleep. Wrist devices estimate sleep stages only moderately well, so Pulse gives it a modest weight." },
   { term: "RMSSD", id: "rmssd", metric: "hrv", definition: "Root mean square of successive differences between heartbeats: the standard short-term HRV measure, and the one Google Health reports nightly." },
   { term: "Self-hosting", id: "self-hosting", definition: "Running software on a computer you control instead of a company's servers. Pulse runs as two Docker containers, the app and its Postgres database, and your data stays in that database on your machine." },
   { term: "Sleep debt", id: "sleep-debt", metric: "sleep-planner", definition: "Sleep you owe from recent nights when you slept less than you needed. Part of it is added to tonight's sleep need." },
   { term: "Sleep efficiency", id: "sleep-efficiency", metric: "sleep", definition: "Time asleep as a share of time in bed." },
-  { term: "Sleep need", id: "sleep-need", metric: "sleep-planner", definition: "How much sleep you need tonight: your usual need from the last 28 nights, plus extra for a hard day and for sleep debt, minus naps." },
+  { term: "Sleep need", id: "sleep-need", metric: "sleep-planner", definition: "How much sleep you need tonight: your usual need from the last 28 nights, plus extra for a day harder than your typical training session and for sleep debt, minus naps." },
   { term: "Sleep Regularity Index (SRI)", id: "sri", metric: "sleep-consistency", definition: "The chance of being in the same state, asleep or awake, at the same clock time on consecutive days, scaled so 100 is an identical schedule. Pulse calls it sleep consistency." },
   { term: "SpO2", id: "spo2", metric: "health-monitor", definition: "Blood oxygen saturation, in percent. The Health Monitor flags a night below 92%, or about 2 points below your own normal." },
-  { term: "Strain", id: "strain", metric: "strain", definition: "The cardiovascular load of your day on a 0-21 scale, from minutes spent in heart-rate zones. Each point is harder to earn than the last." },
+  { term: "Strain", id: "strain", metric: "strain", definition: "The cardiovascular load of your day on a 0-21 scale, from minutes spent in heart-rate zones and brisk walking below them. Each point is harder to earn than the last." },
   { term: "Stress (0-3)", id: "stress", metric: "stress", definition: "How far your heart rate sits above your calm daytime level during still, awake minutes, on a 0-3 scale. It reads heart rate only, not how you feel." },
   { term: "VO2 max", id: "vo2-max", metric: "fitness", definition: "The most oxygen your body can use during exercise, in ml/kg/min: the standard measure of cardiorespiratory fitness. Google Health gives a value after runs and a daily estimate; Pulse prefers the run value." },
 ]

@@ -28,6 +28,7 @@ import {
   countedFromTs,
   zoneMin,
 } from "./common";
+import { stepsMissing } from "@/core/algorithms/stress";
 import { TREND_METRICS } from "./trends";
 import type { GoodDirection, KeyStat, Metric } from "./types";
 
@@ -305,7 +306,7 @@ function outliers(days: string[], val: (d: string) => number | null): Extract<Se
 const stat = (s: SectionCtx, key: string, label: string, pick: (r: DayRow) => number | null | undefined, direction: KeyStat["direction"], extra: Partial<KeyStat> = {}): KeyStat => {
   const v = s.rows.get(s.day) ? pick(s.rows.get(s.day)!) : null;
   const { mean, sd } = priorStats(s.rows, s.day, pick);
-  return { key, label, metric: finite(v) ? ok(v) : none("no_data"), average: mean, ...(sd !== undefined && { sd }), direction, format: "duration", ...extra };
+  return { key, label, metric: finite(v) ? ok(v) : none("no_data"), average: mean, ...(sd !== undefined && { sd }), direction, format: "duration", soFar: s.isToday, ...extra };
 };
 
 const BUILD: Record<Exclude<SectionKind, "outliers">, (s: SectionCtx, key: DetailKey) => Section | null | Promise<Section | null>> = {
@@ -483,12 +484,16 @@ async function hourly(s: SectionCtx, still: boolean): Promise<Extract<Section, {
   const start = dayStartOf(s.ctx, s.day);
   const end = dayStartOf(s.ctx, addDays(s.day, 1));
   const mins = (await readSamples(s.ctx.db, "steps", s.ctx.userId, Math.max(start, countedFromTs(s.ctx)), end)).filter((x) => x.v > 0).map((x) => ({ ts: x.ts, steps: x.v }));
+  const row = s.rows.get(s.day);
+  const total = row?.metrics?.steps;
+  // With part of the minutes missing, stretching the rest to the day's total invents hours, and the gap reads as sitting.
+  const missing = row?.s1?.hrCount ? row.stress?.stepsMissing : !s.isToday && stepsMissing(mins.map((m) => m.steps), total);
+  if (missing) return { kind: "hourly", hours: none("steps_missing"), still: null };
   if (!mins.length) return { kind: "hourly", hours: none("no_data"), still: null };
   const n = Math.round((end - start) / 3600);
   const now = s.isToday ? Math.floor((s.ctx.now - start) / 3600) : n;
   const sums = new Array<number>(n).fill(0);
   for (const m of mins) sums[Math.min(n - 1, Math.floor((m.ts - start) / 3600))] += m.steps;
-  const total = s.rows.get(s.day)?.metrics?.steps;
   const scaled = total != null && total > 0 ? scaleToTotal(sums, total) : sums;
   const hours = scaled.map((v, h) => ({ t: ms(start + h * 3600), label: clock(ms(start + h * 3600), zoneOn(s.ctx.timeZone, s.day)), value: h > now ? null : v }));
   let gap: { from: number; to: number; minutes: number } | null = null;

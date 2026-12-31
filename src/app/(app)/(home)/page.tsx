@@ -114,6 +114,7 @@ export default async function HomePage({ searchParams }: PageProps<"/">) {
                     value={dials.strain.value}
                     reason={dials.strain.reason}
                     target={dials.strainTarget}
+                    targetCeiling={dials.strainCeiling}
                     href={at("/strain")}
                   />
                 </div>
@@ -486,7 +487,7 @@ function StressCard({ vm, href, timeZone }: { vm: HomeVM; href: string; timeZone
     )
   const tone = STRESS_TONE[s.value.level]
   return (
-    <SectionShell variant="card" title="Stress Monitor" href={href} level={2}>
+    <SectionShell variant="card" title="Stress Monitor" href={href} level={2} aside={s.provisional ? <MetricTags provisional /> : undefined}>
       <MonitorLine
         chip={formatValue("decimal1", s.value.value)}
         chipClass={cn("font-numeric text-lg font-bold tabular-nums", tone.chip)}

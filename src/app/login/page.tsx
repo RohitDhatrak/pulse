@@ -21,7 +21,7 @@ export const metadata: Metadata = { title: "Sign in" }
 export default async function LoginPage() {
   await connection()
   if (await currentUser()) redirect("/")
-  const { dataSource } = getConfig()
+  const { dataSource, appUrl } = getConfig()
 
   if (dataSource !== "google") {
     return (
@@ -47,7 +47,7 @@ export default async function LoginPage() {
     <AuthShell>
       <AuthHero compact title="Welcome back" body="Sign in to see today’s Recovery, Strain and Sleep." />
       <div className="mt-8 space-y-5">
-        <LoginForm />
+        <LoginForm appUrl={appUrl} />
         <p className={AUTH_FOOTNOTE}>
           {mode === "closed" && !first ? (
             "Your data stays on this server."

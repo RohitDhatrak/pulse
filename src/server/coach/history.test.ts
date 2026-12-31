@@ -42,3 +42,13 @@ it("a regenerated shorter chat cannot reuse a checkpoint past its end", async ()
   expect(result.modelMessages).toHaveLength(5);
   expect((result.saved[0].metadata as { coachSummary?: unknown }).coachSummary).toBeUndefined();
 });
+
+it("a stopped answer's unfinished tool call is left out of what the model gets", async () => {
+  const model = new MockLanguageModelV4({});
+  const stopped = { id: "a1", role: "assistant", parts: [{ type: "step-start" }, { type: "text", text: "Let me look." }, { type: "tool-get_day", toolCallId: "call-1", state: "input-available", input: {} }] } as unknown as UIMessage;
+  const [q, , next] = messages(3);
+  const { saved, modelMessages } = await coachHistory([q, stopped, next], model, defaultTexts);
+  expect(JSON.stringify(modelMessages)).not.toContain("call-1");
+  expect(JSON.stringify(modelMessages)).toContain("Let me look.");
+  expect(saved[1].parts).toEqual(stopped.parts);
+});

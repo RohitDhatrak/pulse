@@ -2,7 +2,7 @@ import type { Report } from "@/core/algorithms/reports";
 import { and, asc, desc, eq, gt, like, lt } from "drizzle-orm";
 import { journalTags, reports } from "../db/schema";
 import { type DayRow, finite, loadDays, meanSd, none, ok, type QueryCtx, todayOf, toStrain } from "./common";
-import { latestReport } from "./home";
+import { isPartial, latestReport } from "./home";
 import type { DriverItem, KeyStat, Metric, ReportVM, StackedSegment } from "./types";
 
 const readReport = async (ctx: QueryCtx, period: string) => {
@@ -81,8 +81,8 @@ export async function getReport(period: string, ctx: QueryCtx): Promise<ReportVM
     const t = row.strainTarget;
     if (t?.reason === null && row.s1?.effort != null && row.day !== today) {
       withTarget++;
-      const s = toStrain(row.s1.effort);
-      if ((t.easy || s >= t.low) && s <= t.high) inTarget++; // a rest day has no low end
+      const [s, low, high] = [toStrain(row.s1.effort), t.low, t.high].map((x) => Math.round(x * 10)); // as shown
+      if ((t.easy || s >= low) && s <= high) inTarget++; // a rest day has no low end
     }
   }
   const tb = r.trainingBalance ? BALANCE[r.trainingBalance.status as keyof typeof BALANCE] : null;
@@ -106,7 +106,7 @@ export async function getReport(period: string, ctx: QueryCtx): Promise<ReportVM
     kind,
     start: r.start,
     end: r.end,
-    partial: r.partial,
+    partial: isPartial(ctx, r),
     prev,
     next,
     latestWeek: latestWeek?.period ?? null,
@@ -147,8 +147,9 @@ async function tagLabels(ctx: QueryCtx) {
 function insightOf(r: Report, word: string, inTarget: number, withTarget: number): string | null {
   if (r.averages.recovery == null) return null;
   const scored = r.bands.green + r.bands.yellow + r.bands.red;
-  const mood = r.bands.red > r.bands.green ? "A demanding" : r.bands.green * 2 >= scored ? "A strong" : "A balanced";
-  const parts = [`${mood} ${word}: ${r.bands.green} green ${r.bands.green === 1 ? "day" : "days"}`];
+  // The colours say how Recovery went, nothing about strain: a "demanding" week could have had next to none.
+  const mood = r.bands.red > r.bands.green ? `A ${word} of low recovery` : r.bands.green * 2 >= scored ? `A strong ${word}` : `A balanced ${word}`;
+  const parts = [`${mood}: ${r.bands.green} green ${r.bands.green === 1 ? "day" : "days"}`];
   if (withTarget) parts[0] += ` and strain inside your target on ${inTarget} of ${withTarget} days`;
   parts[0] += ".";
   if (r.deltas.sleepPerf != null && Math.abs(r.deltas.sleepPerf) >= 3) {
@@ -185,7 +186,7 @@ export async function getReportArchive(ctx: QueryCtx): Promise<ReportArchiveVM> 
       period: row.period,
       start: r.start,
       end: r.end,
-      partial: r.partial,
+      partial: isPartial(ctx, r),
       recovery: finite(a.recovery) ? a.recovery : null,
       strain: await averageStrain(ctx, r),
       sleepPerf: finite(a.sleepPerf) ? a.sleepPerf : null,

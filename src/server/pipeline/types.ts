@@ -185,8 +185,12 @@ import type { StrainTarget } from "@/core/algorithms/strainTarget";
  *     open. The SD of 14 scores held 61 %. The forecast itself is unchanged.
  * 73: the Sleep Planner's row gains `wakeRange`, the middle 80 % of recent wake times for tomorrow's kind of day. The
  *     typical wake and the bedtimes are unchanged.
+ * 74: a logged illness counts before the illness baselines are ready, and an illness day's range stops at Strain 8; the
+ *     range no longer jumps at the red edge, and the target gains `hold`. "Hard workout" is measured from at least the
+ *     starter session. Steps are not called missing when Google's day and the profile's are in different zones. Reports'
+ *     hours of sleep leave naps out. Wake times read the clock on days it changes.
  */
-export const SCORING_VERSION = 73;
+export const SCORING_VERSION = 74;
 
 export type PipelineOptions = {
   /** Whose data: every read and write is scoped to this user. */

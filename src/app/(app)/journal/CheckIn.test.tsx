@@ -9,13 +9,15 @@ const checkIn = { done: true, entries: { alcohol: 1 }, yes: [{ tag: "alcohol", l
 const h = vi.hoisted(() => ({
   save: vi.fn<(input: unknown) => Promise<{ ok: true; data: undefined }>>(async () => ({ ok: true, data: undefined })),
   load: vi.fn(),
+  add: vi.fn(),
+  toast: Object.assign(vi.fn(), { success: vi.fn() }),
 }))
-vi.mock("@/server/actions/journal", () => ({ saveJournalEntry: h.save, addCustomTag: vi.fn(), loadCheckIn: h.load }))
+vi.mock("@/server/actions/journal", () => ({ saveJournalEntry: h.save, addCustomTag: h.add, loadCheckIn: h.load }))
 vi.mock("next/navigation", async () => ({
   useRouter: () => ({ refresh: vi.fn() }),
   useSearchParams: (await import("@/components/shells/testing")).useLocationSearchParams,
 }))
-vi.mock("sonner", () => ({ toast: { success: vi.fn() } }))
+vi.mock("sonner", () => ({ toast: h.toast }))
 
 describe("changedEntries", () => {
   it("sends changed answers, and null for a cleared saved answer", () => {
@@ -72,6 +74,61 @@ describe("CheckInSheet", () => {
     fireEvent.click(screen.getByRole("button", { name: "Keep editing" }))
     expect(window.location.search).toBe("?checkin=1")
     expect(yes).toHaveAttribute("aria-checked", "false")
+  })
+
+  describe("answers waiting on this device, new behaviours and an empty form", () => {
+    const empty = { done: false, entries: {}, yes: [] }
+    const queue = () => JSON.parse(localStorage.getItem("pulse:journal-queue:7") ?? "[]")
+    const mine = (
+      <ShellStatusProvider value={{ mode: "demo", sync: { state: "ok", lastSuccessAt: 1 }, connection: "connected", today: "2026-10-03", userId: 7 }}>
+        <CheckInSheet />
+      </ShellStatusProvider>
+    )
+    const open = async (entries = empty) => {
+      window.history.replaceState(null, "", "/?d=2026-10-02&checkin=1")
+      h.load.mockReset().mockResolvedValue({ ok: true, data: { day: "2026-10-02", tags, checkIn: entries } })
+      h.save.mockClear()
+      render(mine)
+      return within(await screen.findByRole("radiogroup", { name: "Alcohol" }))
+    }
+
+    it("shows a queued answer, and a newer save replaces it in the queue", async () => {
+      localStorage.setItem("pulse:journal-queue:7", JSON.stringify([{ day: "2026-10-02", tag: "alcohol", value: true }]))
+      const alcohol = await open()
+      expect(alcohol.getByRole("radio", { name: "Yes" })).toHaveAttribute("aria-checked", "true")
+      fireEvent.click(alcohol.getByRole("radio", { name: "No" }))
+      fireEvent.click(screen.getByRole("button", { name: "Save check-in" }))
+      await waitFor(() => expect(h.save).toHaveBeenCalledExactlyOnceWith({ day: "2026-10-02", tag: "alcohol", value: false }))
+      await waitFor(() => expect(queue()).toEqual([]))
+    })
+
+    it("a page older than the server keeps the answers on the device and offers a reload", async () => {
+      localStorage.clear()
+      const alcohol = await open()
+      h.save.mockRejectedValueOnce(Object.assign(new Error("Server Action was not found on the server."), { name: "UnrecognizedActionError" }))
+      fireEvent.click(alcohol.getByRole("radio", { name: "Yes" }))
+      fireEvent.click(screen.getByRole("button", { name: "Save check-in" }))
+      await waitFor(() => expect(h.toast).toHaveBeenCalledWith("New version available", expect.anything()))
+      expect(queue()).toEqual([{ day: "2026-10-02", tag: "alcohol", value: true }])
+    })
+
+    it("a behaviour added in the sheet appears there, answered Yes", async () => {
+      localStorage.clear()
+      await open()
+      h.add.mockResolvedValue({ ok: true, data: { tag: "cold_shower" } })
+      fireEvent.change(screen.getByLabelText("Add a behaviour"), { target: { value: "Cold shower" } })
+      fireEvent.click(screen.getByRole("button", { name: "Add behaviour" }))
+      const row = within(await screen.findByRole("radiogroup", { name: "Cold shower" }))
+      expect(row.getByRole("radio", { name: "Yes" })).toHaveAttribute("aria-checked", "true")
+    })
+
+    it("can't save with nothing answered", async () => {
+      localStorage.clear()
+      const alcohol = await open()
+      expect(screen.getByRole("button", { name: "Save check-in" })).toBeDisabled()
+      fireEvent.click(alcohol.getByRole("radio", { name: "No" }))
+      expect(screen.getByRole("button", { name: "Save check-in" })).toBeEnabled()
+    })
   })
 
   // A check-in is about an evening. Without `?d=` the server picks it (yesterday before noon if yesterday is empty).

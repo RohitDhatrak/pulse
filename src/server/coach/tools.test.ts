@@ -1,9 +1,10 @@
 import { beforeAll, expect, it } from "vitest";
 import { eq } from "drizzle-orm";
-import { addUser, ctxFor, freshDb, seeded, USER } from "../testing";
+import { SCENARIO } from "../sources/seed/scenario";
+import { addUser, ctxFor, dayAt, freshDb, seeded, USER } from "../testing";
 import type { Db } from "../db";
 import { dailyMetrics, dailyScores } from "../db/schema";
-import { coachTools, sleepDigest, trendDigest } from "./tools";
+import { coachTools, dayDigest, sleepDigest, trendDigest } from "./tools";
 import { coachSuggestions } from "./suggestions";
 
 let db: Db;
@@ -84,4 +85,17 @@ it("habit results say how strong each effect is: clear, possible (may be chance)
   expect(sleep.effects.find((e) => e.key === "alcohol")).toMatchObject({ effect: "negative", strength: "possible" });
   const recovery = (await coachTools(ctxFor(db)).get_journal_impacts.execute!({ outcome: "recovery" }, opts)) as Out;
   expect(recovery.effects.find((e) => e.key === "alcohol")).toMatchObject({ effect: "negative", strength: "clear" });
+});
+
+it("on an illness day the guidance is to rest, and says whether the vitals or the journal say so", async () => {
+  const day = dayAt(125); // the seed's illness is logged; Recovery is back to yellow
+  const d = await dayDigest(ctxFor(db), day);
+  expect(JSON.stringify(d)).toMatch(/"restDay":"(illness_signal|logged_illness)"/);
+  expect(JSON.stringify(d)).toContain('"training":"rest_or_easy"');
+  expect(JSON.stringify(d)).toContain('"rest_day"');
+});
+
+it("a Stress day without minute steps gives that reason in the trend", async () => {
+  const day = dayAt(SCENARIO.stepsGap.day);
+  expect((await trendDigest(ctxFor(db), "stress", day, day)).points[0]).toMatchObject({ value: null, reason: "steps_missing" });
 });

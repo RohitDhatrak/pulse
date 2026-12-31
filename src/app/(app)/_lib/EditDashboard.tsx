@@ -5,6 +5,7 @@ import { ArrowDown, ArrowUp, Minus, Pencil, Plus, Search } from "lucide-react"
 import { toast } from "sonner"
 import { cn, moved } from "@/lib/utils"
 import { DASHBOARD_GROUPS, DASHBOARD_LABEL, DASHBOARD_METRICS, type DashboardKey } from "@/lib/dashboard"
+import { failed, STALE } from "@/lib/action"
 import { saveDashboard } from "@/server/actions/dashboard"
 import { ResponsiveSheet, SHEET_SECTION } from "@/components/shells/ResponsiveSheet"
 import { Button } from "@/components/ui/button"
@@ -79,9 +80,9 @@ export function EditDashboard({ keys, defaults, empty = [] }: EditDashboardProps
   }
   const save = async () => {
     setSaving(true)
-    const r = await saveDashboard({ keys: shown }).catch(() => ({ ok: false as const, error: "network" }))
+    const r = await saveDashboard({ keys: shown }).catch(failed("network"))
     setSaving(false)
-    if (!r.ok) return void toast.error("Couldn’t save your dashboard. Try again.")
+    if (!r.ok) return void toast.error(r.error === STALE ? STALE : "Couldn’t save your dashboard. Try again.")
     setOpen(false)
     toast.success("Dashboard saved")
   }

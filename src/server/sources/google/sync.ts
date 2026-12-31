@@ -15,7 +15,7 @@
 import { and, eq, getTableColumns, getTableName, gte, inArray, isNotNull, lt, lte, sql, type SQL } from "drizzle-orm";
 import type { PgColumn, PgTable } from "drizzle-orm/pg-core";
 import { getConfig } from "../../config";
-import { type Db, getDb, row } from "../../db";
+import { type Db, errorText, getDb, row } from "../../db";
 import { dailyMetrics, dailyValues, exercises, healthRecords, hrDays, intradayDirty, oauthTokens, sleepAwakenings, sleepSegments, sleepSessions, stepsDays, syncState } from "../../db/schema";
 import { userTimeZone } from "../../profile";
 import { mergeSamples } from "../../samples";
@@ -183,7 +183,7 @@ export function createGoogleSource(deps: SyncDeps): Source {
           if (err instanceof AccountChanged) break; // connecting queued a run of its own, which starts from scratch
           const safe = err instanceof GoogleError ? err.message : `[sync] ${job.key}: internal error`;
           await setState(db, job.key, { lastError: safe });
-          log.error(err instanceof GoogleError ? safe : `[sync] ${job.key} failed: ${(err as Error)?.stack ?? err}`);
+          log.error(err instanceof GoogleError ? safe : `[sync] ${job.key} failed: ${errorText(err)}`);
           error = err instanceof GoogleError ? err : new Error(safe);
           if (lostGrant(err) || rateLimited(err)) break;
         }

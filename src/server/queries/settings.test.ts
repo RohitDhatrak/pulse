@@ -18,6 +18,8 @@ describe("sync errors", () => {
     expect(syncErrorText("[google] sleep: http_503 (HTTP 503)")).toBe("Google is having trouble, retrying");
     expect(syncErrorText("[google] sleep: auth_revoked")).toBe("Access revoked");
     expect(syncErrorText("[google] sleep: INVALID_ARGUMENT (HTTP 400)")).toBe("Failed (INVALID_ARGUMENT)");
+    expect(syncErrorText("[worker] run: database_error")).toBe("Pulse’s database had a problem, retrying");
+    expect(syncErrorText("Failed query: insert into hr_days …\ncause: 23505 duplicate key")).toBe("Sync failed, retrying");
   });
 
   it("an account without Google Health is one problem: not_linked, no import progress, no per-row errors", async () => {

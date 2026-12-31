@@ -4,7 +4,10 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { type Db, rows, sql } from "../db";
 import { getStress, getHealthHub } from "../queries/health";
 import { getHome } from "../queries/home";
+import { getMetricDetail } from "../queries/metric";
+import { getStrain } from "../queries/strain";
 import { readSamples, writeSamples } from "../samples";
+import { SCENARIO } from "../sources/seed/scenario";
 import { copyDb, ctxFor, dayAt, dump, OPTS, seeded, TZ, USER } from "../testing";
 import { addDays, localMidnight } from "../time";
 import { type EnergyBankRow, recompute, type StressRow } from ".";
@@ -53,8 +56,9 @@ describe("a day without its minute steps", () => {
     expect(after.get(dayAt(GAP))!.stress).toMatchObject({ stepsMissing: true, average: null, highMin: 0, mediumMin: 0, lowMin: 0, latest: null, longestHigh: null });
     const [s] = await rows<{ data: (number | null)[] }>(gap, sql`select data from intraday_series where user_id = ${USER} and day = ${dayAt(GAP)} and kind = 'stress'`);
     expect(s.data.every((v) => v === null)).toBe(true);
-    expect([...after.values()].filter((r) => r.stress.stepsMissing).map((r) => r.day)).toEqual([dayAt(GAP)]);
-    expect([...before.values()].some((r) => r.stress.stepsMissing)).toBe(false);
+    expect([...after.values()].filter((r) => r.stress.stepsMissing).map((r) => r.day)).toEqual([dayAt(SCENARIO.stepsGap.day), dayAt(GAP)]);
+    // The demo's own such day (audit issue 106).
+    expect([...before.values()].filter((r) => r.stress.stepsMissing).map((r) => r.day)).toEqual([dayAt(SCENARIO.stepsGap.day)]);
   });
 
   it("stays out of the stress baseline and changes no earlier day or other score", () => {
@@ -133,4 +137,23 @@ describe("what the screens show", () => {
     await recompute(db, OPTS);
     expect((await getHealthHub(ctxFor(db))).stress).toMatchObject({ value: null, reason: "steps_missing" });
   });
+});
+
+it("a day lived on another clock than the profile's is not judged by Google's daily total (version 74)", async () => {
+  const db = await copyDb(full);
+  const day = dayAt(GAP);
+  // Google's day holds 3,000 more steps than this one; the night says the person woke in New York.
+  await db.execute(sql`update daily_metrics set steps = steps * 2 + 3000 where user_id = ${USER} and day = ${day}`);
+  await recompute(db, OPTS);
+  expect((await scores(db)).get(day)!.stress.stepsMissing).toBe(true);
+  await db.execute(sql`update sleep_sessions set utc_offset_s = ${-4 * 3600} where user_id = ${USER} and day = ${day} and is_main`);
+  await recompute(db, OPTS);
+  expect((await scores(db)).get(day)!.stress.stepsMissing).toBeUndefined();
+});
+
+it("Strain says brisk walking may be missing, and the hours of the day are not invented from the total", async () => {
+  expect((await getStrain(dayAt(GAP), ctxFor(gap))).stepsMissing).toBe(true);
+  expect((await getStrain(dayAt(GAP), ctxFor(full))).stepsMissing).toBe(false);
+  const hourly = (await getMetricDetail("steps", dayAt(SCENARIO.stepsGap.day), ctxFor(full)))!.sections.find((s) => s.kind === "hourly");
+  expect(hourly).toMatchObject({ hours: { value: null, reason: "steps_missing" }, still: null });
 });

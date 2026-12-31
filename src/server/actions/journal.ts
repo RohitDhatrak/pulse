@@ -6,7 +6,7 @@ import { z } from "zod";
 import { currentUser, SIGNED_OUT } from "../auth";
 import { getDb } from "../db";
 import { intradayDirty, journalEntries, journalTags } from "../db/schema";
-import { addTag, MAX_TAGS, reorderTags, setTagHidden, tagKey } from "../journalTags";
+import { addTag, deleteTag, MAX_TAGS, renameTag, reorderTags, setTagHidden, tagKey } from "../journalTags";
 import { userCtx } from "../queries/common";
 import { getJournal } from "../queries/journal";
 import { userTimeZone } from "../profile";
@@ -91,7 +91,7 @@ export async function loadCheckIn(day: string | null): Promise<ActionResult<{ da
 
 const CustomTag = z.object({ label: z.string().trim().min(1).max(40) });
 
-/** Adds a custom tag; its key is the label as snake_case. Fails when that key already exists. */
+/** Adds a custom tag; its key is the label as snake_case. Fails when a tag already reads the same. */
 export async function addCustomTag(input: z.input<typeof CustomTag>): Promise<ActionResult<{ tag: string }>> {
   const user = await currentUser();
   if (!user) return SIGNED_OUT;
@@ -104,13 +104,45 @@ export async function addCustomTag(input: z.input<typeof CustomTag>): Promise<Ac
   if (added === "exists") return { ok: false, error: `Tag already exists: ${tag}` };
   if (added === "full") return { ok: false, error: `Too many behaviours: the limit is ${MAX_TAGS}` };
   revalidateTags();
-  return { ok: true, data: { tag } };
+  return { ok: true, data: added };
 }
 
 const revalidateTags = () => {
   revalidatePath("/journal");
   revalidatePath("/more/behaviours");
 };
+
+const Rename = CustomTag.extend({ tag: z.string().min(1).max(64) });
+
+/** Renames one of the user's own behaviours; its answers stay with it. */
+export async function renameBehaviour(input: z.input<typeof Rename>): Promise<ActionResult> {
+  const user = await currentUser();
+  if (!user) return SIGNED_OUT;
+  const r = Rename.safeParse(input);
+  if (!r.success) return { ok: false, error: r.error.issues[0].message };
+  const { tag, label } = r.data;
+  if (!tagKey(label)) return { ok: false, error: "Label needs a letter or digit" };
+  const done = await renameTag(getDb(), user.userId, tag, label);
+  if (done === "exists") return { ok: false, error: `Tag already exists: ${tagKey(label)}` };
+  if (done === "unknown") return { ok: false, error: `Unknown tag: ${tag}` };
+  revalidateTags();
+  return { ok: true, data: undefined };
+}
+
+const Remove = z.object({ tag: z.string().min(1).max(64) });
+
+/** Deletes one of the user's own behaviours with every answer to it, and recomputes insights without them. */
+export async function deleteBehaviour(input: z.input<typeof Remove>): Promise<ActionResult> {
+  const user = await currentUser();
+  if (!user) return SIGNED_OUT;
+  const r = Remove.safeParse(input);
+  if (!r.success) return { ok: false, error: r.error.issues[0].message };
+  if (!(await deleteTag(getDb(), user.userId, r.data.tag))) return { ok: false, error: `Unknown tag: ${r.data.tag}` };
+  requestSync({ userId: user.userId, force: true });
+  revalidateTags();
+  revalidatePath("/");
+  return { ok: true, data: undefined };
+}
 
 const Hidden = z.object({ tag: z.string().min(1).max(64), hidden: z.boolean() });
 

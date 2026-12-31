@@ -3,7 +3,7 @@ import { SCORING_VERSION } from "../pipeline";
 import { missingScopes } from "../sources/google/oauth";
 import { addDays, wholeYears } from "../time";
 import { and, count, desc, eq, lte, sql } from "drizzle-orm";
-import { dailyScores, journalEntries, journalTags, oauthTokens, reports, syncState } from "../db/schema";
+import { dailyScores, journalEntries, journalTags, oauthTokens, profile, reports, syncState } from "../db/schema";
 import { deviceSwitchFor, firstDay, type QueryCtx, todayOf } from "./common";
 import { latestReport } from "./home";
 import type { MoreVM, SettingsVM, ShellStatusVM, YourDataVM } from "./types";
@@ -82,12 +82,14 @@ async function authState(ctx: QueryCtx, rows: SyncRow[]): Promise<"not_connected
  * code is kept in brackets for a bug report, the rest is dropped.
  */
 export function syncErrorText(raw: string): string {
-  const code = /: ([A-Za-z_0-9]+)(?: \(HTTP \d+\))?$/.exec(raw)?.[1] ?? raw;
+  const code = /: ([A-Za-z_0-9]+)(?: \(HTTP \d+\))?$/.exec(raw)?.[1] ?? (/^\w+$/.test(raw) ? raw : null);
+  if (code === null) return "Sync failed, retrying"; // not a code: its text is for the log only
   const text: Record<string, string> = {
     ACCOUNT_NOT_LINKED: "No Google Health profile",
     auth_revoked: "Access revoked",
     not_connected: "Not connected",
     RESOURCE_EXHAUSTED: "Rate limited, retrying",
+    database_error: "Pulse’s database had a problem, retrying",
     http_429: "Rate limited, retrying",
     PERMISSION_DENIED: "Permission missing",
   };
@@ -127,6 +129,8 @@ export async function getSettings(ctx: QueryCtx): Promise<SettingsVM> {
   const p = ctx.profile;
   const today = todayOf(ctx);
   const suggestion = await deviceSwitchFor(ctx);
+  // The profile falls back to Google's height; the form must not offer that as the user's own, or saving copies it.
+  const [own] = await ctx.db.select({ heightCm: profile.heightCm }).from(profile).where(eq(profile.userId, ctx.userId));
   return {
     mode: ctx.mode,
     dataFrom: { day: p.dataFrom ?? null, suggestion },
@@ -145,6 +149,7 @@ export async function getSettings(ctx: QueryCtx): Promise<SettingsVM> {
       timeZone: p.timeZone,
       rezoned: !!p.earlierZones?.length,
       heightCm: p.heightCm,
+      heightFromGoogle: p.heightCm != null && own?.heightCm == null,
     },
     version: APP_VERSION,
     scoringVersion: SCORING_VERSION,

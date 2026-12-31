@@ -137,3 +137,11 @@ it("regenerate replaces the answer; a message id the chat doesn't have, or a mis
   expect(await turn({ id: "chat-regen-1", message: say("u2", "x"), extra: true })).toBe(400);
   expect(await loadChat(db, 9003, "chat-regen-1")).toHaveLength(2);
 });
+
+it("an oversized question or request is a 400 and saves nothing", async () => {
+  await ready(9004);
+  expect(await turn({ id: "chat-big-01", message: say("u1", "x".repeat(8_001)) })).toBe(400);
+  expect(await turn({ id: "chat-big-01", message: { ...say("u1", "Hi"), metadata: "x".repeat(200_000) } })).toBe(400);
+  expect(await turn({ id: "chat-big-01", message: { id: "u1", role: "user", parts: [{ type: "file", url: "data:," }] } })).toBe(400);
+  expect(await loadChat(db, 9004, "chat-big-01")).toBeNull();
+});

@@ -32,6 +32,12 @@ describe("KeyStatRow", () => {
     expect(arrow(container)).toHaveAttribute("data-dir", "flat");
   });
 
+  it("a value that reads the same as its average gets no arrow", () => {
+    const { container } = render(<KeyStatRow variant="row" label="Heart rate variability" metric={m(71.4)} unit="ms" format="int" average={70.6} sd={0.1} direction="up" />);
+    expect(arrow(container)).toBeNull();
+    expect(screen.queryByText(/above your/)).toBeNull();
+  });
+
   it("a running total shows its average without an arrow or a verdict", () => {
     const { container } = render(<KeyStatRow variant="row" label="Steps" metric={m(1200)} format="grouped" average={8000} sd={500} direction="up" soFar />);
     expect(arrow(container)).toBeNull();

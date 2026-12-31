@@ -13,6 +13,15 @@ updates:
     groups:
       minor-and-patch:
         update-types: [minor, patch]
+  # The landing site has its own lockfile.
+  - package-ecosystem: npm
+    directory: /site
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 3
+    groups:
+      site:
+        update-types: [minor, patch]
   - package-ecosystem: github-actions
     directory: /
     schedule:

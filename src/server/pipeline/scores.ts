@@ -122,6 +122,8 @@ export function dayOf(data: Data, inputs: Inputs, day: string, opts: PipelineOpt
     s1: cache.s1,
     worn: cache.s1.hrCount > 0,
     mainSession,
+    /** The person woke by another clock than the profile's (a traveller, version 74): Google's day isn't this one. */
+    otherClock: mainSession?.utcOffsetS != null && mainSession.utcOffsetS !== utcOffsetS(mainSession.endTs, opts.timeZone),
     main,
     naps: (data.sessionsByDay.get(day) ?? [])
       .filter((s) => s !== mainSession && !s.isMain && !data.joinedIds.has(s.id))
@@ -513,7 +515,8 @@ export function scoreStress(f: Fold, d: Day, inputs: Inputs, rec: RecoveryRow) {
   // Without its minute steps a day's walking looks like sitting still, so none of its minutes is scored or folded
   // (version 64). Not worn is its own reason.
   // Until last night's sleep syncs, its minutes look still, awake and step-free, so the long-run rule (version 71) waits for it.
-  const missing = !!d.s1.hrCount && stepsMissing(inputs.stepSeries.get(d.day) ?? [], d.dm?.steps, d.main ? inputs.stillHr.get(d.day) : []);
+  // On another clock Google's daily total covers other hours and can't be compared (version 74): the long-run rule decides.
+  const missing = !!d.s1.hrCount && stepsMissing(inputs.stepSeries.get(d.day) ?? [], d.otherClock ? null : d.dm?.steps, d.main ? inputs.stillHr.get(d.day) : []);
   const still = missing ? [] : (inputs.stillHr.get(d.day) ?? []);
   const st = stress({
     start,
@@ -778,7 +781,7 @@ export function recordOutcomes(f: Fold, d: Day, rec: RecoveryRow, sleep: SleepRo
     recovery: rec.value,
     strain: s1.effort == null ? null : toStrainScale(s1.effort),
     sleepPerf: sleep.performance,
-    sleepHours: main ? (main.asleepMin + d.naps.reduce((a, n) => a + n.asleepMin, 0)) / 60 : null,
+    sleepHours: main ? main.asleepMin / 60 : null,
     hrv: rec.inputs.hrv,
     // One series for every day: Recovery's own resting HR moves from Google's daily value to the sleeping HR (version 57).
     rhr: dm?.rhrBpm ?? null,

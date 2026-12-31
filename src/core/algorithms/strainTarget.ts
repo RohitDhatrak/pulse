@@ -9,7 +9,7 @@
 // starter session: someone whose heart rate never reached zone 1 had no target ("calibrating" forever), and someone
 // training every other week was asked for a rest day. Since SCORING_VERSION 67 a day that calls for rest gets a rest
 // day's range: a red Recovery asks for no more than your average day's Strain, an illness signal for no training.
-import { loadToStrain, trainingDayShare, typicalSession } from "../scoring/load";
+import { loadToStrain, starterSession, trainingDayShare, typicalSession } from "../scoring/load";
 import { effortFromStrainScale, percentile, strainToTrimp } from "../scoring/strain";
 import { band, type RecoveryBand } from "../scoring/recovery";
 
@@ -56,7 +56,7 @@ export const strainTargetConfig = {
    * The least the typical session can be, in TRIMP (version 48): about Strain 8, half an hour in zone 1 (a brisk walk) or a quarter
    * in zone 2. Below it the target is a starter, not your own, so it shows as an estimate and never as "returning".
    */
-  starterSession: 30,
+  starterSession,
   /**
    * Version 67: at the first Recovery (the top of red) and below, the range stops at your average day's Strain; the hold
    * fades out up to the second, a normal night.
@@ -68,6 +68,8 @@ export const strainTargetConfig = {
    * month after month (simulated: down to 9 % of their session in 26 weeks on poor Recovery).
    */
   lightFades: [1, 2] as readonly [number, number],
+  /** Version 74: on an illness day the range never tops this Strain. At a usual load of 400, "rest today" allowed 11.3. */
+  illMaxStrain: 8,
   /** Display bounds, 0–21. */
   min: 4,
   max: 19,
@@ -91,6 +93,11 @@ export interface StrainTarget {
    * "red": a red Recovery, and the range held at your average day's Strain. Absent otherwise.
    */
   easy?: "illness" | "red";
+  /**
+   * How much of the rest-day hold a low Recovery applied, 0–1, when it lowered the range (version 74). 1 means the range
+   * stops at your average day's Strain; absent on illness days and when nothing was held.
+   */
+  hold?: number;
 }
 
 export interface StrainTargetInput {
@@ -173,20 +180,22 @@ export function strainTarget({ priorLoad, priorRecovery, recovery, acwr, unwell 
   // Full on red, fading out up to a normal Recovery, so nothing jumps at the red edge.
   let easy: StrainTarget["easy"];
   const averageDay = toLoad(window.reduce((a, v) => a + toStrain(v), 0) / window.length);
-  const cap = Math.max(toLoad(c.min), Math.min(averageDay, unwell ? restBelow : Infinity));
+  const cap = Math.max(toLoad(c.min), Math.min(averageDay, ...(unwell ? [restBelow, toLoad(c.illMaxStrain)] : [])));
   const share = (x: number, [full, none]: readonly [number, number]) => Math.min(1, Math.max(0, (none - x) / (none - full)));
   const hold = unwell ? 1 : share(recovery, c.restFades) * share(own / c.starterSession, c.lightFades);
-  if (hold > 0 && cap < hi) {
+  const held = hold > 0 && cap < hi;
+  if (held) {
     hi *= (cap / hi) ** hold;
     lo = Math.min(lo, hi / (c.width * c.width));
     if (!unwell && band(recovery) === "red") easy = "red";
   }
   if (unwell) easy = "illness";
 
-  // To 0–21, then shift (never squeeze) the range into the display bounds. An easy day keeps its low end under them.
+  // To 0–21, then shift (never squeeze) the range into the display bounds. A held range keeps its low
+  // end under them, on both sides of the red edge: lifting it from Recovery 34 up made a small jump there (version 74).
   let low = toStrain(lo);
   let high = toStrain(hi);
-  if (low < c.min && !easy) [low, high] = [c.min, Math.min(c.max, high + (c.min - low))];
+  if (low < c.min && !held && !easy) [low, high] = [c.min, Math.min(c.max, high + (c.min - low))];
   if (high > c.max) [low, high] = [Math.max(c.min, low - (high - c.max)), c.max];
 
   return {
@@ -198,5 +207,6 @@ export function strainTarget({ priorLoad, priorRecovery, recovery, acwr, unwell 
     acwrRule,
     starter,
     ...(easy && { easy }),
+    ...(held && !unwell && { hold }),
   };
 }

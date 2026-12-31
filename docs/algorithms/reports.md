@@ -25,7 +25,7 @@ flowchart LR
 ## Formula
 
 1. **Periods.** A week is ISO 8601: Monday to Sunday, named `YYYY-Www` after the year that holds its Thursday. So 2027-01-01 falls in `2026-W53`. A month is `YYYY-MM`, from the 1st to its last day. `reportPeriods(rows)` lists every week, then every month, that has a row, oldest first.
-2. **Averages.** For each of recovery (0–100), strain (0–21), sleep performance (0–100), sleep hours, HRV (ms) and resting HR (bpm): the mean over the period's days where that value is not null. With no values it is null.
+2. **Averages.** For each of recovery (0–100), strain (0–21), sleep performance (0–100), sleep hours (the main sleep; naps left out since version 74, as on every other screen), HRV (ms) and resting HR (bpm): the mean over the period's days where that value is not null. With no values it is null.
 3. **Deltas.** Current average − previous period's average. The previous period is the week or month before. A delta is null when either side is null. The previous period may itself be partial.
    - **No caveat in the app.** A delta against a partial previous period is shown like any other. A 1-day first week can give a Recovery delta of −40 (a test).
    - **The key stats use a different comparison.** The report screen (`getReport`, `src/server/queries/reports.ts`) shows each key stat's "average" from the nearest *stored* earlier report (`neighbour`), not from the calendar-previous period. After a period with no data (no report stored), the deltas are null but the key stats compare with the period before that, as if it were the last one.
@@ -34,7 +34,7 @@ flowchart LR
 6. **Sleep consistency.** The mean of the daily Sleep Regularity display values (0–100).
 7. **Top impacts.** From the `TagImpact[]` the caller passes: tags whose recovery effect is `positive` or `negative`, by |Δ| largest first, at most 3.
 8. **Best and worst day.** The highest and lowest recovery in the period. Ties go to the earliest day.
-9. **Partial.** True when the period starts before the first row of the data, or ends after the last row. The week in progress and the week the history starts in are partial. A missing day in the middle, such as a band-off day, is not.
+9. **Partial.** True when the period starts before the first row of the data, or ends after the last row. The week in progress and the week the history starts in are partial. On its last day a period already has that day's row, so the screens also treat a period as partial until its last day is over (`isPartial`, `queries/home.ts`). A missing day in the middle, such as a band-off day, is not.
 
 ## Inputs
 

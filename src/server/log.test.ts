@@ -51,6 +51,15 @@ describe("saveEntries / deleteEntry", () => {
     expect(await all()).toEqual([]);
   });
 
+  it("when body fat fails, the weight before it is taken back, so trying again doesn't save it twice", async () => {
+    const w = fake({ create: vi.fn(async (t: string) => (t === "weight" ? NAME : Promise.reject(new GoogleError("http_503", 503)))) as never });
+    const both = [{ type: "weight" as const, ts: T, data: { kg: 70 } }, { type: "body-fat" as const, ts: T, data: { pct: 20 } }];
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    expect(await saveEntries(db, USER, both, { tz: TZ, writer: w, now: T })).toEqual({ ok: false, reason: "failed" });
+    expect(w.batchDelete).toHaveBeenCalledWith("weight", [NAME]);
+    expect(await all()).toEqual([]);
+  });
+
   it("demo (no writer) keeps entries locally only", async () => {
     await saveEntries(db, USER, [{ type: "symptoms", ts: T, data: { symptoms: ["HEADACHE"] } }], { tz: TZ, writer: null, now: T });
     expect((await all())[0].googleName).toBeNull();

@@ -2,7 +2,7 @@
 // writes only the rows, series and reports whose JSON changed.
 import { and, eq, gt, gte, inArray, lt, lte, notInArray, or, sql } from "drizzle-orm";
 import type { Db } from "../db";
-import { dailyScores, intradayDirty, intradaySeries, journalEntries, reports, sleepAwakenings, sleepSegments } from "../db/schema";
+import { dailyScores, intradaySeries, journalEntries, reports, sleepAwakenings, sleepSegments } from "../db/schema";
 import { addDays } from "../time";
 import { hrvCfg, respCfg, restingHRCfg, skinTempCfg, update } from "@/core/scoring/baselines";
 import { stepsToTotal } from "@/core/algorithms/energyBank";
@@ -54,7 +54,7 @@ export async function stage2(db: Db, data: Data, opts: PipelineOptions) {
   const out = new Map<string, Omit<Stage2Row, "journal_impact">>();
   // Stress and Energy Bank series go out in batches during the fold rather than all at the end, so memory
   // doesn't grow with history. They are idempotent upserts; a crash before the final commit leaves
-  // intraday_dirty set, so the next run redoes everything.
+  // the marked days at scoring version 0, so the next run redoes everything.
   // A day's stress goes out when it is scored; its Energy Bank a day later (version 54), once the next day's stress is.
   let pending: ({ day: string; kind: "stress"; data: (number | null)[] } | { day: string; kind: "energy_bank"; data: (number | null)[] | null })[] = [];
   const flush = async () => {
@@ -193,8 +193,6 @@ export async function stage2(db: Db, data: Data, opts: PipelineOptions) {
     await tx.delete(rp).where(and(eq(rp.userId, userId), periods.length ? notInArray(rp.period, periods) : undefined));
     await tx.delete(ds).where(and(eq(ds.userId, userId), or(lt(ds.day, data.first), gt(ds.day, data.last))));
     await tx.delete(is).where(and(eq(is.userId, userId), or(lt(is.day, data.first), gt(is.day, data.last))));
-    // Stage 1 has redone these days, and now stage 2 has too.
-    await tx.delete(intradayDirty).where(eq(intradayDirty.userId, userId));
   });
 }
 

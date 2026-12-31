@@ -312,13 +312,13 @@ export async function getHealthspan(day: string, ctx: QueryCtx): Promise<Healths
 }
 
 function healthspanInsight(pace: number, cs: HealthspanContribution[]) {
-  const title = pace < 0.9 ? "Aging slower" : pace > 1.1 ? "Aging faster" : "Steady and healthy";
+  const title = pace < 0.9 ? "Aging slower" : pace > 1.1 ? "Aging faster" : "Holding steady";
   const best = [...cs].sort((a, b) => a.years - b.years)[0];
   const worst = [...cs].sort((a, b) => b.years - a.years)[0];
   const label = (c: HealthspanContribution) => HS_META[c.key].label.toLowerCase();
   const parts = [`Your Pace of Aging is ${pace.toFixed(1)}x against your 6-month average.`];
-  if (best && best.years < 0) parts.push(`Your biggest boost is ${label(best)}, worth ${Math.abs(best.years).toFixed(1)} years.`);
-  if (worst && worst.years > 0) parts.push(`${HS_META[worst.key].label} adds the most, ${worst.years.toFixed(1)} years.`);
+  if (best && best.years <= -0.05) parts.push(`Your biggest boost is ${label(best)}, worth ${Math.abs(best.years).toFixed(1)} years.`);
+  if (worst && worst.years >= 0.05) parts.push(`${HS_META[worst.key].label} adds the most, ${worst.years.toFixed(1)} years.`);
   return { title, body: parts.join(" ") };
 }
 
@@ -547,7 +547,8 @@ export async function getStress(day: string, ctx: QueryCtx): Promise<StressVM> {
         )
       : none(empty),
     trend: {
-      points: trendPoints(rows, day, (r) => r.stress?.average, 30),
+      // Today isn't over: a gap, as on Trends.
+      points: trendPoints(rows, day, (r) => (r.day === today ? null : r.stress?.average), 30, (r) => !!r.stress?.provisional),
     },
   };
 }

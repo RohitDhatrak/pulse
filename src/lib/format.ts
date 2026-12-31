@@ -179,6 +179,8 @@ export type DialAria = {
   reasonText?: string;
   bandWord?: string;
   target?: readonly [number, number] | null;
+  /** The target is a ceiling (a rest day). */
+  targetCeiling?: boolean;
   soFar?: boolean;
 };
 
@@ -191,7 +193,7 @@ export function dialAriaLabel(a: DialAria) {
   const v = spoken(a.valueText ?? String(a.value), a.unit);
   const prov = a.provisional ? " provisional," : "";
   if (a.variant === "strain") {
-    const t = a.target ? `, target ${a.target[0].toFixed(1)} to ${a.target[1].toFixed(1)}` : "";
+    const t = !a.target ? "" : a.targetCeiling ? `, rest day, up to ${a.target[1].toFixed(1)}` : `, target ${a.target[0].toFixed(1)} to ${a.target[1].toFixed(1)}`;
     return `${a.label}${prov} ${v} of 21${a.soFar ? " so far" : ""}${t}`;
   }
   const word = a.bandWord ? `, ${a.bandWord.toLowerCase()}` : "";

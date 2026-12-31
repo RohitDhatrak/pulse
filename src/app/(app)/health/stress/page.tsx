@@ -154,7 +154,7 @@ export default async function StressPage({ searchParams }: PageProps<"/health/st
         <SectionShell key="trend" variant="card" title="30-day trend">
           <TrendChart
             label="Stress"
-            data={{ value: vm.trend.points.map((p) => ({ date: p.day, value: p.value })), reason: null, provisional: false }}
+            data={{ value: vm.trend.points.map((p) => ({ date: p.day, value: p.value, provisional: p.provisional })), reason: null, provisional: false }}
             format="decimal1"
             colorBy="stress"
             direction="down"

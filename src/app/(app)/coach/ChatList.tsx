@@ -7,6 +7,7 @@ import { Ellipsis, MessageSquarePlus } from "lucide-react"
 import { toast } from "sonner"
 import { deleteChatAction, moreChatsAction } from "@/server/actions/coach"
 import type { ChatCursor, ChatGroup, ChatRow } from "@/server/coach/store"
+import { failed } from "@/lib/action"
 import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
@@ -19,7 +20,7 @@ function ChatItem({ chat, current }: { chat: ChatRow; current: boolean }) {
   const [pending, start] = React.useTransition()
   const remove = () =>
     start(async () => {
-      const r = await deleteChatAction(chat.id).catch(() => ({ ok: false as const, error: "Couldn’t reach Pulse. Try again." }))
+      const r = await deleteChatAction(chat.id).catch(failed("Couldn’t reach Pulse. Try again."))
       if (!r.ok) return void toast.error(r.error)
       setConfirm(false)
       toast.success("Chat deleted.")
@@ -133,7 +134,7 @@ export function ChatList({ groups: first, next: firstNext, current, className, s
   const loadMore = () =>
     start(async () => {
       if (!next) return
-      const r = await moreChatsAction(next).catch(() => ({ ok: false as const, error: "Couldn’t reach Pulse. Try again." }))
+      const r = await moreChatsAction(next).catch(failed("Couldn’t reach Pulse. Try again."))
       if (!r.ok) return void toast.error(r.error)
       setMore({ groups: merge(more?.groups ?? [], r.data.groups), next: r.data.next })
     })

@@ -7,7 +7,7 @@ import { z } from "zod";
 import { createInvite, deleteAccount, isAdmin, isOwnerEmail, resetPassword, revokeInvite, setRole, setSignupMode, signOutEverywhere, SIGNUP_MODES, type SignupMode } from "../admin";
 import { currentUser, SIGNED_OUT } from "../auth";
 import { COACH_MODES, setCoachAllowed, setCoachMode, type CoachMode } from "../coach/store";
-import { DEFAULTS, maxFor, saveText } from "../coach/texts";
+import { DEFAULTS, maxFor, resetText, saveText } from "../coach/texts";
 import { getConfig } from "../config";
 import { getDb } from "../db";
 import { user } from "../db/schema";
@@ -64,7 +64,7 @@ export async function setCoachAllowedAction(userId: number, allowed: boolean): P
 
 /**
  * Saves a new version of one piece of the coach's wording (instructions, a tool or a parameter description). Restore
- * and reset save the old or default text as a new version, so the history only ever grows.
+ * saves the old text as a new version, so the history only ever grows. Text equal to the default is a reset.
  */
 export async function saveCoachTextAction(key: string, body: string): Promise<ActionResult> {
   const me = await admin();
@@ -73,7 +73,17 @@ export async function saveCoachTextAction(key: string, body: string): Promise<Ac
   const text = String(body).replace(/\r\n/g, "\n").trim();
   if (!text) return { ok: false, error: "Write something, or reset to the default." };
   if (text.length > maxFor(key)) return { ok: false, error: `Keep it under ${maxFor(key)} characters.` };
-  await saveText(getDb(), key, text, me);
+  await (text === DEFAULTS[key] ? resetText(getDb(), key, me) : saveText(getDb(), key, text, me));
+  revalidatePath("/admin/coach");
+  return DONE;
+}
+
+/** Drops the edited wording: the coach uses Pulse's default again, and keeps up with it when an update changes it. */
+export async function resetCoachTextAction(key: string): Promise<ActionResult> {
+  const me = await admin();
+  if (typeof me !== "number") return me;
+  if (!Object.hasOwn(DEFAULTS, key)) return { ok: false, error: "Unknown text." };
+  await resetText(getDb(), key, me);
   revalidatePath("/admin/coach");
   return DONE;
 }

@@ -5,7 +5,8 @@ import { redirect } from "next/navigation";
 import { currentUser, SIGNED_OUT } from "../auth";
 import { getDb } from "../db";
 import { z } from "zod";
-import { dismissDeviceSwitch, ProfileInput, saveProfile, setDataFrom } from "../profile";
+import { dismissDeviceSwitch, ProfileInput, saveProfile, setDataFrom, userTimeZone } from "../profile";
+import { localDay } from "../time";
 import type { ActionResult } from "./journal";
 import { requestSync } from "../worker";
 
@@ -49,7 +50,7 @@ export async function setDataFromAction(day: string | null): Promise<ActionResul
   const user = await currentUser();
   if (!user) return SIGNED_OUT;
   if (day !== null && !Day.safeParse(day).success) return { ok: false, error: "Choose a date" };
-  const today = new Date().toISOString().slice(0, 10);
+  const today = localDay(Math.floor(Date.now() / 1000), (await userTimeZone(getDb(), user.userId)) ?? "UTC");
   if (day !== null && day > today) return { ok: false, error: "Choose a date that isn't in the future" };
   if (await setDataFrom(getDb(), user.userId, day)) requestSync({ userId: user.userId, force: true });
   revalidatePath("/", "layout");

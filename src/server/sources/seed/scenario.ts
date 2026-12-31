@@ -24,6 +24,8 @@ export const SCENARIO = {
   illness: { start: 118, end: 124 },
   /** The battery dies after waking on `day`; the band is back on at `untilHour` on `untilDay`. */
   bandOff: { day: 155, hour: 9, untilDay: 157, untilHour: 23 + 52 / 60 },
+  /** An ordinary day whose minute steps Google never sent for these hours; the day's total is whole. */
+  stepsGap: { day: 144, fromHour: 10, toHour: 20 },
   /** A normal night whose HRV never computes. */
   noHrvNight: 164,
   /** Five nights of about 5 h asleep: sleep debt. */

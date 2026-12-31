@@ -55,7 +55,8 @@ export function MetricSection({ s, ...c }: Ctx & { s: Section }) {
       return (
         <SectionShell variant="card" level={2} title="Minutes by intensity" className={c.className}>
           {rows(s.rows.map((k) => <KeyStatRow key={k.key} variant="row" {...statProps(k)} />))}
-          <p className={LEGEND}>This day vs. its prior 30 days</p>
+          <p className={LEGEND}>{s.rows.some((k) => k.soFar) ? "So far today, with your 30-day average" : "This day vs. its prior 30 days"}</p>
+          {c.vm.key === "azm" && <p className={CAPTION}>These rows use Pulse’s own zones, as on Strain. Google counts Active Zone Minutes with its zones, and vigorous minutes twice, so they don’t add up to the total above.</p>}
         </SectionShell>
       )
     case "workouts": {
@@ -174,7 +175,7 @@ function Hourly({ s, vm, timeZone, className }: Ctx & { s: Extract<Section, { ki
       <MetricState
         metric={s.hours}
         skeleton={<ColumnChart.Skeleton />}
-        renderReason={() => <EmptyState body="No per-minute steps for this day." className="py-10" />}
+        renderReason={(r) => <EmptyState body={r === "steps_missing" ? "Google has no minute-by-minute steps for part of this day, so the hours can’t be shown." : "No per-minute steps for this day."} className="py-10" />}
       >
         {(hours) => {
           const done = hours.filter((h) => h.value !== null)

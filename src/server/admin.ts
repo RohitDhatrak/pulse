@@ -3,10 +3,11 @@
 // (`user.role`). An invite is a one-time link; only its token's SHA-256 is stored.
 import { createHash, randomBytes } from "node:crypto";
 import { hashPassword } from "better-auth/crypto";
-import { and, asc, count, desc, eq, gt, isNotNull, isNull, max, sql } from "drizzle-orm";
+import { and, asc, count, desc, eq, gt, isNotNull, isNull, max, ne, sql } from "drizzle-orm";
 import { getConfig } from "./config";
 import type { Db } from "./db";
-import { account, coachSettings, invites, oauthTokens, serverSettings, session, user } from "./db/schema";
+import { account, coachSettings, invites, oauthTokens, pushSubscriptions, serverSettings, session, user } from "./db/schema";
+import { DEMO_EMAIL } from "./demo";
 import { revokeGrant } from "./sources/google/oauth";
 
 export const INVITE_DAYS = 7;
@@ -24,9 +25,17 @@ export async function isAdmin(db: Db, userId: number): Promise<boolean> {
   return !!u && (u.role === "admin" || isOwnerEmail(u.email));
 }
 
+/** Accounts of real people: a database first used for the demo still holds the demo user, who can't run the server. */
 export async function userCount(db: Db): Promise<number> {
-  const [r] = await db.select({ n: count() }).from(user);
+  const [r] = await db.select({ n: count() }).from(user).where(ne(user.email, DEMO_EMAIL));
   return r.n;
+}
+
+/** Whether deleting this admin would leave other accounts on a server nobody can run. */
+export async function isLastAdmin(db: Db, userId: number): Promise<boolean> {
+  if (!(await isAdmin(db, userId))) return false;
+  const others = await db.select({ email: user.email, role: user.role }).from(user).where(and(ne(user.id, userId), ne(user.email, DEMO_EMAIL)));
+  return others.length > 0 && !others.some((u) => u.role === "admin" || isOwnerEmail(u.email));
 }
 
 // ── Sign-up mode ─────────────────────────────────────────────────────────────
@@ -69,6 +78,14 @@ export async function inviteValid(db: Db, token: string): Promise<boolean> {
 export async function claimInvite(db: Db, token: string): Promise<boolean> {
   const r = await db.update(invites).set({ usedAt: now() }).where(usable(token)).returning({ id: invites.id });
   return r.length === 1;
+}
+
+/** Gives an invite back when the sign-up that claimed it made no account. */
+export async function releaseInvite(db: Db, token: string): Promise<void> {
+  await db
+    .update(invites)
+    .set({ usedAt: null })
+    .where(and(eq(invites.tokenHash, hash(token)), isNull(invites.usedBy)));
 }
 
 /** Records which account a just-claimed invite made; never rewrites an invite already recorded. */
@@ -153,8 +170,9 @@ export async function setRole(db: Db, userId: number, role: "user" | "admin"): P
   await db.update(user).set({ role }).where(eq(user.id, userId));
 }
 
-/** Signs an account out on every device (its sessions are deleted). Returns how many there were. */
+/** Signs an account out on every device (its sessions are deleted) and stops its notifications there. Returns how many there were. */
 export async function signOutEverywhere(db: Db, userId: number): Promise<number> {
+  await db.delete(pushSubscriptions).where(eq(pushSubscriptions.userId, userId)); // the cascade misses ones with no session noted
   return (await db.delete(session).where(eq(session.userId, userId)).returning({ id: session.id })).length;
 }
 
@@ -172,6 +190,7 @@ export async function resetPassword(db: Db, userId: number): Promise<string> {
       .where(and(eq(account.userId, userId), eq(account.providerId, "credential")))
       .returning({ id: account.id });
     if (!updated.length) await tx.insert(account).values({ accountId: String(userId), providerId: "credential", userId, password: hash, updatedAt: new Date() });
+    await tx.delete(pushSubscriptions).where(eq(pushSubscriptions.userId, userId));
     await tx.delete(session).where(eq(session.userId, userId));
   });
   return temp;

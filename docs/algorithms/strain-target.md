@@ -76,13 +76,15 @@ flowchart TB
      (`"returning"`), then `top = min(top, ref)` and `bottom = min(bottom, top / 1.5625)`, so the width is kept.
    - "capped" wins the label when both apply.
    - **Rest days** (*since version 67*, § Why version 67). With `average` = the mean Day Strain of the window, as load:
-     - `unwell` (illness signal raised, or illness logged for yesterday): `top = min(top, average, 0.3 × ref)`, `easy: "illness"`;
+     - `unwell` (illness signal raised, or illness logged for yesterday): `top = min(top, average, 0.3 × ref, Strain 8)`, `easy: "illness"`;
      - else `top` moves towards `average` by `hold` in ln load, when `average` is lower. `hold` is 1 at Recovery 33 and below,
-       0 from 58 (`restFades`), times 1 for sessions up to the starter, 0 from twice it (`lightFades`). On red: `easy: "red"`.
+       0 from 58 (`restFades`), times 1 for sessions up to the starter, 0 from twice it (`lightFades`). On red: `easy: "red"`. The row keeps `hold`
+       (*since version 74*): only at 1 does the range stop at the average day, so only then does the coach say so.
      - `top` never goes under Strain 4, and `bottom = min(bottom, top / 1.5625)` may.
 7. **Display.**
    - Each bound goes through `toStrainScale(trimpToStrain(x))`.
-   - A range below 4 or above 19 is **shifted** into [4, 19], never squeezed. Since version 48 the lowest possible
+   - A range below 4 or above 19 is **shifted** into [4, 19], never squeezed. A range the hold lowered isn't lifted to 4,
+     on either side of the red edge (version 74). Since version 48 the lowest possible
      range (the starter on a red day) starts at 5.3, so only the upper bound is reached.
    - `base` = the typical session on 0–21.
 
@@ -310,6 +312,13 @@ with a low end told a person who rested on a red day that they fell short.
 - The hold for everyone: it feeds on itself. Following the target for 26 weeks on poor Recovery took a 4 × 118 trainer down to
   9–34 % of their session. Fading it out by twice the starter leaves every such trainer exactly as before.
 
+## Why version 74: rest on an illness day has a ceiling
+
+- **Strain 8 at most when ill** (`illMaxStrain`, about the starter session). 0.3 × a usual load of 400 still allowed 11.3.
+- **A logged illness counts from the first target.** It was ignored until the illness baselines were ready, about 2.5 weeks in.
+- **The last jump at the red edge is gone.** A very light user's low end was lifted to 4 from Recovery 34 but not at 33.
+- On the owner's 81 days two targets moved, both on a logged illness before the baselines were ready.
+
 ## Constants (`strainTargetConfig`)
 
 | Constant | Value | Why |
@@ -326,6 +335,7 @@ with a low end told a person who rested on a red day that they fell short.
 | `breakDays` | 5 | longer than an ordinary gap between sessions (≤ 3 days on the seed) |
 | `starterSession` | 30 TRIMP (Strain 8.1) | version 48: about half an hour in zone 1 or a quarter in zone 2, roughly a day's share of 150 moderate minutes a week; swept (§ Why version 48) |
 | `restFades` / `lightFades` | Recovery 33 → 58 / 1 → 2 starter sessions | version 67; *tunable* |
+| `illMaxStrain` | 8 | version 74; *tunable* |
 | `min` / `max` | 4 / 19 | display bounds (spec); a rest-day range (version 67) may start below 4 |
 
 ## Worked examples

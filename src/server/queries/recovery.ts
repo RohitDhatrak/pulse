@@ -159,8 +159,9 @@ export function contributors(row: DayRow | undefined, isToday: boolean): Contrib
 
 /** One templated coach line from the biggest movers (spec §5.15 copy rules). */
 export function insightOf(drivers: ChargeDriver[]): string {
-  const up = drivers.filter((d) => d.deltaPoints > 0).map((d) => d.label);
-  const down = drivers.filter((d) => d.deltaPoints < 0).map((d) => d.label);
+  // A signal worth a point is not a cause worth naming.
+  const up = drivers.filter((d) => d.deltaPoints >= 2).map((d) => d.label);
+  const down = drivers.filter((d) => d.deltaPoints <= -2).map((d) => d.label);
   const phrase = (l: ChargeDriver["label"], good: boolean) =>
     ({
       HEART_RATE_VARIABILITY: good ? "your HRV is above your baseline" : "your HRV is below your baseline",

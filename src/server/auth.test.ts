@@ -2,12 +2,12 @@
 // taking every row of the user's data with it.
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { desc, eq, isNull } from "drizzle-orm";
-import { createInvite, deleteAccount, inviteValid, isAdmin, revokeInvite, setSignupMode, signupMode } from "./admin";
+import { createInvite, deleteAccount, inviteValid, isAdmin, revokeInvite, setSignupMode, signupMode, userCount } from "./admin";
 import { getAuth, INVITE_HEADER } from "./auth";
 import { parseConfig, type Config } from "./config";
 import { type Db, rows, sql } from "./db";
-import { invites, profile, user } from "./db/schema";
-import { DEMO_EMAIL, DEMO_PASSWORD } from "./demo";
+import { invites, oauthTokens, profile, serverSettings, user } from "./db/schema";
+import { DEMO_EMAIL, DEMO_LOGIN_KEY, DEMO_PASSWORD } from "./demo";
 import { ensureDemoUser, seedPull } from "./sources/seed/generate";
 import { freshDb, NOW, TZ, USER } from "./testing";
 
@@ -109,6 +109,29 @@ describe("better-auth", () => {
     expect(await codeOf(getAuth().api.signInEmail({ body: { email: ADA.email, password: ADA.password } }))).toBe("INVALID_EMAIL_OR_PASSWORD");
   });
 
+  it("the only admin can't leave the others without one; alone, or with another admin, the account goes", async () => {
+    const id = Number((await getAuth().api.signUpEmail({ body: ADA })).user.id);
+    await db.update(user).set({ role: "admin" }).where(eq(user.id, id));
+    await db.insert(oauthTokens).values({ userId: id, accessToken: "a", refreshToken: "r", expiresAt: 1, scope: "s", updatedAt: 1 });
+    const headers = await signedIn(ADA.email, ADA.password);
+    const del = () => codeOf(getAuth().api.deleteUser({ body: { password: ADA.password }, headers }));
+    expect(await del()).toBe("LAST_ADMIN");
+    expect(await db.select().from(oauthTokens)).toHaveLength(1); // refused before Google access is taken back
+    await db.delete(oauthTokens);
+    await db.update(user).set({ role: "admin" }).where(eq(user.id, USER));
+    expect(await del()).toBe("ok");
+  });
+
+  it("a demo user left in a real server's database can't sign in or count as its first account, unless the seed script allowed it", async () => {
+    await ensureDemoUser(db);
+    const login = () => codeOf(getAuth().api.signInEmail({ body: { email: DEMO_EMAIL, password: DEMO_PASSWORD } }));
+    expect(await login()).toBe("INVALID_EMAIL_OR_PASSWORD");
+    await db.delete(user).where(eq(user.id, USER));
+    expect(await userCount(db)).toBe(0);
+    await db.insert(serverSettings).values({ key: DEMO_LOGIN_KEY, value: "on" });
+    expect(await login()).toBe("ok");
+  });
+
   it("sign-up is closed on a demo instance and with DISABLE_SIGNUP", async () => {
     for (const cfg of [parseConfig({}), parseConfig({ DATA_SOURCE: "google", GOOGLE_CLIENT_ID: "c", GOOGLE_CLIENT_SECRET: "s", DISABLE_SIGNUP: "true" })]) {
       h.cfg = cfg;
@@ -208,6 +231,27 @@ describe("sign-up modes and invites", () => {
 
     const [used] = await db.select().from(invites);
     expect(used.usedBy).toBe(Number((await db.select().from(user).where(eq(user.email, ADA.email)))[0].id));
+  });
+
+  it("a sign-up that makes no account gives its invite back", async () => {
+    const token = await createInvite(db, USER, null);
+    const headers = () => new Headers({ [INVITE_HEADER]: token });
+    // The username is taken between better-auth's own check and the insert.
+    await db.execute(sql`create function refuse() returns trigger language plpgsql as $$ begin raise exception 'race'; end $$`);
+    await db.execute(sql`create trigger refuse before insert on "user" for each row execute function refuse()`);
+    expect(await codeOf(getAuth().api.signUpEmail({ body: ADA, headers: headers() }))).toBe("FAILED_TO_CREATE_USER");
+    await db.execute(sql`drop trigger refuse on "user"`);
+    expect(await inviteValid(db, token)).toBe(true);
+    expect(await codeOf(getAuth().api.signUpEmail({ body: ADA, headers: headers() }))).toBe("ok");
+    expect(await inviteValid(db, token)).toBe(false);
+  });
+
+  it("without an invite nobody learns which usernames or emails exist", async () => {
+    for (const body of [{ ...ADA, username: "test" }, { ...ADA, email: "test@pulse.test" }]) expect(await codeOf(getAuth().api.signUpEmail({ body }))).toBe("INVITE_INVALID");
+    const res = await getAuth().handler(
+      new Request("http://localhost:3000/api/auth/is-username-available", { method: "POST", headers: { "content-type": "application/json", origin: "http://localhost:3000" }, body: JSON.stringify({ username: "test" }) }),
+    );
+    expect(res.status).toBe(404);
   });
 
   it("an expired or revoked invite is refused", async () => {

@@ -14,7 +14,7 @@ export interface ReportDay {
   strain: number | null;
   /** 0–100 */
   sleepPerf: number | null;
-  /** Hours asleep, main sleep plus naps. */
+  /** Hours asleep in the main sleep, as every other screen counts them (naps left out since version 74). */
   sleepHours: number | null;
   /** ms */
   hrv: number | null;

@@ -19,7 +19,9 @@ import {
   type LogKind,
   type LogType,
 } from "@/lib/log"
+import { failed, STALE } from "@/lib/action"
 import { deleteLogEntry, logEntry, type LogInput } from "@/server/actions/log"
+import { olderLogEntries } from "@/server/actions/log-history"
 import type { LogVM } from "@/server/queries/log"
 import { CAPTION } from "@/components/metrics/primitives"
 import { ResponsiveSheet, SHEET_SECTION } from "@/components/shells/ResponsiveSheet"
@@ -74,7 +76,7 @@ const when = (ts: number, today: string, timeZone: string) => {
   const day = new Intl.DateTimeFormat("en-CA", { timeZone }).format(d)
   const time = new Intl.DateTimeFormat("en-US", { timeZone, hour: "numeric", minute: "2-digit" }).format(d)
   if (day === today) return `Today, ${time}`
-  return `${new Intl.DateTimeFormat("en-US", { timeZone, weekday: "short", month: "short", day: "numeric" }).format(d)}, ${time}`
+  return `${new Intl.DateTimeFormat("en-US", { timeZone, weekday: "short", month: "short", day: "numeric", ...(day.slice(0, 4) !== today.slice(0, 4) && { year: "numeric" }) }).format(d)}, ${time}`
 }
 
 type Form = Record<string, string | string[]>
@@ -187,6 +189,8 @@ export function Log({ vm }: LogProps) {
   const [remove, setRemove] = React.useState<LogVM["recent"][number] | null>(null)
   const [removing, setRemoving] = React.useState(false)
   const [all, setAll] = React.useState(false)
+  const [older, setOlder] = React.useState<{ entries: LogVM["recent"]; more: boolean } | null>(null)
+  const [loading, setLoading] = React.useState(false)
 
   const open = (k: LogKind) => {
     setShown(k)
@@ -219,7 +223,7 @@ export function Log({ vm }: LogProps) {
   const send = async (input: LogInput, close = true) => {
     setSaving(true)
     setError(null)
-    const r = await logEntry(input).catch(() => ({ ok: false as const, error: "Couldn’t save. Check your connection and try again." }))
+    const r = await logEntry(input).catch(failed("Couldn’t save. Check your connection and try again."))
     setSaving(false)
     if (!r.ok) {
       if (r.error === RECONNECT) setReconnect(true)
@@ -240,17 +244,32 @@ export function Log({ vm }: LogProps) {
   const confirmRemove = async () => {
     if (!remove) return
     setRemoving(true)
-    const r = await deleteLogEntry({ id: remove.id }).catch(() => ({ ok: false as const, error: "network" }))
+    const r = await deleteLogEntry({ id: remove.id }).catch(failed("network"))
     setRemoving(false)
     setRemove(null)
-    if (!r.ok) return toast.error(r.error === RECONNECT ? "Reconnect Google in Settings to delete it there." : "Couldn’t delete. Try again.")
+    if (!r.ok) return toast.error(r.error === STALE ? STALE : r.error === RECONNECT ? "Reconnect Google in Settings to delete it there." : "Couldn’t delete. Try again.")
+    setOlder((o) => o && { ...o, entries: o.entries.filter((e) => e.id !== remove.id) })
     toast.success("Deleted")
     router.refresh()
   }
 
+  const showOlder = async () => {
+    setLoading(true)
+    const last = older?.entries.at(-1) ?? vm.recent.at(-1)
+    const r = await olderLogEntries(last ? { ts: last.ts, id: last.id } : null).catch(failed("Couldn’t load older entries. Check your connection and try again."))
+    setLoading(false)
+    if (!r.ok) return void toast.error(r.error)
+    setAll(true)
+    setOlder({ entries: [...(older?.entries ?? []), ...r.data.entries], more: r.data.more })
+  }
+
   const access = vm.access[shown]
   const blocked = reconnect || access === "not_connected"
-  const recent = all ? vm.recent : vm.recent.slice(0, 6)
+  // A fresh server list can reach back over entries already loaded below it: each shows once.
+  const known = new Set(vm.recent.map((e) => e.id))
+  const listed = [...vm.recent, ...(older?.entries.filter((e) => !known.has(e.id)) ?? [])]
+  const recent = all ? listed : listed.slice(0, 6)
+  const more = older ? older.more : vm.older
   const timeField = shown !== "period" && (
     <Field id="log-at" label="Time">
       <Input id="log-at" type="datetime-local" value={at} max={wallNow(vm.timeZone)} onChange={(e) => setAt(e.target.value)} className={FIELD} />
@@ -293,9 +312,9 @@ export function Log({ vm }: LogProps) {
 
       {demo && <p className={cn(CAPTION, "mt-3")}>Demo: what you log stays in Pulse and never reaches Google.</p>}
 
-      {vm.recent.length > 0 && (
+      {(listed.length > 0 || more) && (
         <Card className="mt-4 gap-0 px-4 py-1 xl:px-5">
-          <ul aria-label="Logged in the last 14 days">
+          <ul aria-label={older ? "Logged" : "Logged in the last 14 days"}>
             {recent.map((e, i) => {
               const Icon = TYPE_ICON[e.type]
               return (
@@ -317,10 +336,19 @@ export function Log({ vm }: LogProps) {
               )
             })}
           </ul>
-          {vm.recent.length > 6 && (
-            <Button variant="ghost" size="touch" className="-mx-2 mb-1 self-start text-foreground-secondary" onClick={() => setAll((x) => !x)}>
-              {all ? "Show less" : `Show all ${vm.recent.length}`}
-            </Button>
+          {(listed.length > 6 || more) && (
+            <div className="-mx-2 mb-1 flex flex-wrap">
+              {listed.length > 6 && (
+                <Button variant="ghost" size="touch" className="text-foreground-secondary" onClick={() => setAll((x) => !x)}>
+                  {all ? "Show less" : `Show all ${listed.length}`}
+                </Button>
+              )}
+              {more && (all || listed.length <= 6) && (
+                <Button variant="ghost" size="touch" className="text-foreground-secondary" disabled={loading} aria-busy={loading || undefined} onClick={() => void showOlder()}>
+                  {loading ? "Loading…" : "Show older entries"}
+                </Button>
+              )}
+            </div>
           )}
         </Card>
       )}

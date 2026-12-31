@@ -14,8 +14,13 @@ import { requestSync } from "../worker";
 import type { ActionResult } from "./journal";
 
 const keys = <T extends readonly (readonly [string, ...unknown[]])[]>(list: T) => list.map((x) => x[0]) as unknown as [T[number][0], ...T[number][0][]];
+/** A date and time that exist: not Feb 31 or 25:00. */
+const isRealTime = (s: string) => {
+  const t = Date.parse(`${s}:00Z`);
+  return !Number.isNaN(t) && new Date(t).toISOString().startsWith(s);
+};
 /** Local wall time `YYYY-MM-DDTHH:mm`; omitted means now. */
-const At = z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/, "Choose a time").optional();
+const At = z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/, "Choose a time").refine(isRealTime, "Choose a time").optional();
 const grams = z.number().min(0).max(1000).nullable();
 
 const Input = z.discriminatedUnion("kind", [

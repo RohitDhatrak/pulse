@@ -120,6 +120,21 @@ export function TimeZoneCombobox({
     if (open) list.current?.querySelector(`[data-index="${active}"]`)?.scrollIntoView({ block: "nearest" })
   }, [active, open])
 
+  // Escape closes the list only. Radix closes a sheet from a capture listener on document, before the field's own
+  // handler runs, so the key is taken one step earlier, on window.
+  React.useEffect(() => {
+    if (!open) return
+    const onEscape = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return
+      e.preventDefault()
+      e.stopPropagation()
+      setOpen(false)
+      setQuery("")
+    }
+    window.addEventListener("keydown", onEscape, true)
+    return () => window.removeEventListener("keydown", onEscape, true)
+  }, [open])
+
   const onKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
     if (e.key === "ArrowDown" || e.key === "ArrowUp") {
       e.preventDefault()
@@ -129,9 +144,6 @@ export function TimeZoneCombobox({
     } else if (e.key === "Enter" && open) {
       e.preventDefault()
       if (matches[active]) pick(matches[active])
-    } else if (e.key === "Escape" && open) {
-      e.preventDefault()
-      show(false)
     } else if (e.key === "Tab") {
       setOpen(false)
     }

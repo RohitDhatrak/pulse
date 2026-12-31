@@ -83,7 +83,7 @@ export async function getSleep(day: string, ctx: QueryCtx): Promise<SleepVM> {
     return { key, label, metric: maybe(v, r), ...(unit && { unit }), average: mean, ...(sd !== undefined && { sd }), direction: "up", ...(sv && { status: sv }) };
   };
   const summary = [
-    stat("hours", "Hours vs. needed", hoursPct, "%", (v) => status(v, 85, 70)),
+    stat("hours", "Hours vs. usual need", hoursPct, "%", (v) => status(v, 85, 70)),
     stat("consistency", "Sleep consistency", (r) => r.sleep?.consistency, "%", (v) => status(v, 80, 70), main ? "calibrating" : reason),
     stat("efficiency", "Sleep efficiency", efficiencyPct, "%", (v) => status(v, 85, 75)),
     stat("restorative", "Restorative sleep", restorativePct, "%", (v) => status(v, 40 * aged.restorative, 30 * aged.restorative)),
@@ -234,6 +234,8 @@ const bedMin = (start: number, tz: Zone) => {
   return m > 720 ? m - 1440 : m;
 };
 
+const USUAL_MIN_NIGHTS = 3;
+
 export function insightOf(rows: Map<string, DayRow>, day: string, tz: Zone): string | null {
   const row = rows.get(day);
   const perf = row?.sleep?.performance;
@@ -252,12 +254,16 @@ export function insightOf(rows: Map<string, DayRow>, day: string, tz: Zone): str
     if (m) prior.push(bedMin(m.start, tz));
   }
   prior.sort((a, b) => a - b);
-  const usual = prior.length ? prior[Math.floor(prior.length / 2)] : null;
+  // A usual bedtime takes a few nights.
+  const usual = prior.length >= USUAL_MIN_NIGHTS ? prior[Math.floor(prior.length / 2)] : null;
   const shift = usual == null ? 0 : bedMin(main.start, tz) - usual;
   const consistency = row?.sleep?.consistency;
   if (Math.abs(shift) >= 45) {
-    return `Your sleep was ${word}. Consistency is the easiest win: you went to bed ${Math.abs(Math.round(shift))} minutes ${shift > 0 ? "later" : "earlier"} than usual.`;
+    const went = `ou went to bed ${Math.abs(Math.round(shift))} minutes ${shift > 0 ? "later" : "earlier"} than usual`;
+    // Consistency already optimal (80, as its row says) is nothing to win.
+    return finite(consistency) && consistency >= 80 ? `Your sleep was ${word}. Y${went}, but your schedule is still steady.` : `Your sleep was ${word}. Consistency is the easiest win: y${went}.`;
   }
   if (finite(consistency) && consistency < 70) return `Your sleep was ${word}. Keeping a steadier bedtime and wake time would lift your consistency.`;
+  if (usual == null) return `Your sleep was ${word}. You slept close to your need.`;
   return `Your sleep was ${word}. You kept to your usual schedule and slept close to your need.`;
 }

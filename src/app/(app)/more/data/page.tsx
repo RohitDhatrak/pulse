@@ -26,7 +26,7 @@ function DownloadLink({ href, label }: { href: string; label: string }) {
   )
 }
 
-/** Your data `/more/data` (U21): your daily scores and journal answers as CSV or JSON. */
+/** Your data `/more/data` (U21): everything as one JSON file, or your daily scores and journal answers as CSV or JSON. */
 export default async function YourDataPage() {
   await connection()
   const ctx = await userCtx()
@@ -38,6 +38,16 @@ export default async function YourDataPage() {
       title="Your data"
       primary={
         <div className="mx-auto flex w-full max-w-[640px] flex-col gap-3 md:gap-4">
+          <SectionShell variant="card" level={2} title="Everything">
+            <p className={BODY}>
+              One file with all Pulse stores about you: heart rate, steps and overnight samples, sleep, workouts, scores, reports, profile, journal, logged entries
+              and coach chats. It covers every day, whatever “Count my data from” is set to, so it can take a few minutes.
+            </p>
+            <div className="mt-4">
+              <DownloadLink href="/export/all" label="Everything (JSON)" />
+            </div>
+          </SectionShell>
+
           <SectionShell variant="card" level={2} title="Daily scores" aside={<span className={`${CAPTION} tabular-nums`}>{grouped.format(vm.days)}&nbsp;days</span>}>
             <p className={BODY}>
               One row per day{since}: Recovery, Strain, sleep performance, hours and consistency, heart rate variability, resting heart rate, respiratory rate,
@@ -66,7 +76,7 @@ export default async function YourDataPage() {
             </SectionShell>
           )}
 
-          <p className={CAPTION}>No export includes your Google access tokens or your AI provider key.</p>
+          <p className={CAPTION}>No export includes your password, your Google access tokens or your AI provider key.</p>
         </div>
       }
     />

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
+import type { ChargeDriver } from "@/core/scoring/drivers";
 import type { DayRow } from "./common";
-import { contributors } from "./recovery";
+import { contributors, insightOf } from "./recovery";
 
 const row = (value: number | null, inputs: object, rhr: { mean: number; sd: number }) =>
   ({
@@ -23,5 +24,14 @@ describe("the resting heart rate row", () => {
   it("a night on Google's daily value keeps it, scored or not", () => {
     const daily = { rhr: 66, rhrSource: "daily", sleepHr: null, dailyRhr: 66 };
     for (const value of [72, null]) expect(rhrOf(row(value, daily, { mean: 65, sd: 2 }))).toMatchObject({ label: "Resting heart rate", metric: { value: 66 } });
+  });
+});
+
+describe("insightOf", () => {
+  it("a signal worth a point is not named as a cause (audit issue 56)", () => {
+    const d = (label: ChargeDriver["label"], deltaPoints: number) => ({ label, deltaPoints }) as ChargeDriver;
+    expect(insightOf([d("HEART_RATE_VARIABILITY", 1), d("RESTING_HEART_RATE", -1)])).toBe(insightOf([]));
+    expect(insightOf([d("HEART_RATE_VARIABILITY", 9), d("RESTING_HEART_RATE", -1)])).not.toBe(insightOf([]));
+    expect(insightOf([d("HEART_RATE_VARIABILITY", 9), d("RESTING_HEART_RATE", -1)])).toBe(insightOf([d("HEART_RATE_VARIABILITY", 9)]));
   });
 });

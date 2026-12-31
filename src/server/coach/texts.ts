@@ -48,7 +48,7 @@ const END: Param = { type: "date (YYYY-MM-DD), optional", description: "Inclusiv
 
 export const TOOL_DOCS: Record<string, ToolDoc> = {
   get_day: {
-    description: "Read one day's readiness before explaining Recovery or planning today. Returns Recovery contributors and personal baselines, sleep overview, Strain Target, stress and Energy Bank. strain.restDay means the target is a rest day's range: a ceiling, not a goal. Nulls carry reasons; provisional scores can change. Use get_sleep for bedtime/debt and get_health plus workouts for training decisions.",
+    description: "Read one day's readiness before explaining Recovery or planning today. Returns Recovery contributors and personal baselines, sleep overview, Strain Target, stress and Energy Bank. strain.restDay means the target is a rest day's range, a ceiling and not a goal: logged_illness (the person logged feeling unwell), illness_signal (their vitals point to illness) or red_recovery. strain.stepsMissing means Google has no minute steps, so Strain may read low. Nulls carry reasons; provisional scores can change. Use get_sleep for bedtime/debt and get_health plus workouts for training decisions.",
     params: { day: DAY },
   },
   get_sleep: {
@@ -111,13 +111,18 @@ export async function coachTexts(db: Db): Promise<Texts> {
     .from(coachPrompts)
     .orderBy(coachPrompts.key, desc(coachPrompts.id));
   const saved = new Map(rows.map((r) => [r.key, r.body]));
-  return (key) => saved.get(key) ?? DEFAULTS[key] ?? "";
+  // An empty version is a reset: the default of the running build, so a later improvement to it reaches everyone.
+  return (key) => saved.get(key) || DEFAULTS[key] || "";
 }
 
 export async function saveText(db: Db, key: string, body: string, by: number): Promise<void> {
   await db.insert(coachPrompts).values({ key, body, createdBy: by, createdAt: Math.floor(Date.now() / 1000) });
 }
 
+/** Back to the default: a version with no text of its own, so the history still shows when and by whom. */
+export const resetText = (db: Db, key: string, by: number) => saveText(db, key, "", by);
+
+/** `body` is "" for a reset to the default. */
 export type TextVersion = { id: number; key: string; body: string; createdAt: number; by: string | null };
 
 /** Every saved version, newest first, with who saved it (for the dashboard's history). */

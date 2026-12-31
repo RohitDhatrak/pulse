@@ -8,7 +8,7 @@ import { userCtx } from "@/server/queries/common"
 import { getHealthHub } from "@/server/queries/health"
 import type { HealthHubVM, VitalKey } from "@/server/queries/types"
 import { StressChart } from "@/components/charts/StressChart"
-import { CAPTION, LABEL, StatusChip, ValueUnit } from "@/components/metrics/primitives"
+import { CAPTION, LABEL, MetricTags, StatusChip, ValueUnit } from "@/components/metrics/primitives"
 import { TickScale } from "@/components/metrics/TickScale"
 import { AgeOrb } from "@/components/metrics/AgeOrb"
 import { MetricState } from "@/components/shells/MetricState"
@@ -176,6 +176,7 @@ function Stress({ m }: { m: HealthHubVM["stress"] }) {
             <div className="space-y-2">
               <p className={LABEL}>Today’s high stress</p>
               <ValueUnit value={hmm(v.highMin)} unit="hrs" className={cn(TILE, "block")} />
+              {meta.provisional && <MetricTags provisional className="justify-start" />}
               {dir && (
                 <StatusChip tone={tone} delta={dir}>
                   vs. typical {v.weekday}

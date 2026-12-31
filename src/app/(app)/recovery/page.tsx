@@ -51,7 +51,7 @@ export default async function RecoveryPage({ searchParams }: PageProps<"/recover
       primary={
         <SectionShell variant="card" title={weekly ? "Weekly trends" : "Recovery trend"} level={2}>
           <TrendChart label="Recovery" unit="%" format="int" colorBy="band" direction="up" {...trend} />
-          {!weekly && <p className={LEGEND}>A change of up to about 7 points from one day to the next can be measurement noise. Look at the direction over several days.</p>}
+          {!weekly && <p className={LEGEND}>One night’s measurement can be off by about 7 points, so a change of about 10 from one day to the next can be noise, sometimes more. Look at the direction over several days.</p>}
         </SectionShell>
       }
       secondary={[

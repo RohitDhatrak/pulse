@@ -1,4 +1,5 @@
 import { illnessRaised as isRaised, spo2NeedsHome } from "@/core/algorithms/healthMonitor";
+import { isoWeek } from "@/core/algorithms/reports";
 import { BODY_METRICS, DASHBOARD_DEFAULT, DASHBOARD_LABEL, DASHBOARD_METRICS, type DashboardKey, isDashboardKey, PHONE_DEFAULT, PHONE_STATS } from "@/lib/dashboard";
 import { EXTRA_METRICS, type ExtraKey, type ExtraMetric } from "@/lib/extraMetrics";
 import { hmm } from "@/lib/format";
@@ -59,7 +60,7 @@ export async function getHome(day: string, ctx: QueryCtx): Promise<HomeVM> {
     exercisesBetween(ctx, day, day),
     dashboardKeys(ctx.db, ctx.userId),
     dashboardDefault(ctx.db, ctx.userId),
-    latestReport(ctx, "week"),
+    isToday ? latestReport(ctx, "week") : weekReport(ctx, day),
     journalWeek(ctx, day),
     loadSeries(ctx, day, "energy_bank"),
     deviceSwitchFor(ctx),
@@ -87,6 +88,7 @@ export async function getHome(day: string, ctx: QueryCtx): Promise<HomeVM> {
       recovery,
       strain,
       strainTarget: target,
+      ...(row?.strainTarget?.reason === null && row.strainTarget.easy && { strainCeiling: true }),
       soFar: isToday,
       reason: firstReason ? { reason: firstReason.reason!, ...(firstReason.nightsLeft !== undefined && { nightsLeft: firstReason.nightsLeft }) } : null,
     },
@@ -151,17 +153,22 @@ const RECOVERY_TITLE = { green: "Ready for strain", yellow: "A steady day", red:
 /** Today's coach cards from the same templates the detail screens use (Strain Coach, Recovery, Sleep). */
 function insightsOf(ctx: QueryCtx, rows: Map<string, DayRow>, row: DayRow | undefined, day: string, s: Pick<DayScores, "strain" | "target">): HomeVM["insights"] {
   const out: HomeVM["insights"] = [];
-  const easy = row?.strainTarget?.reason === null ? row.strainTarget.easy : undefined;
-  const target = s.target ? { low: s.target[0], high: s.target[1], ...(easy && { easy }) } : null;
+  const t = row?.strainTarget?.reason === null ? row.strainTarget : undefined;
+  const easy = t?.easy;
+  const target = s.target ? { low: s.target[0], high: s.target[1], ...(easy && { easy }), ...(t?.hold !== undefined && { hold: t.hold }) } : null;
   const c = coach(s.strain, target, row);
   if (c && target && s.strain.value != null) {
-    const v = s.strain.value;
+    const [v, low, high] = [s.strain.value, target.low, target.high].map((x) => Number(f1(x))); // as shown
     const red = row?.recovery?.value != null && row.recovery.value < 34;
-    const title = easy === "illness" ? "Take it easy today" : red ? "Keep strain light" : v < target.low ? "Room for more strain" : v <= target.high ? "Reaching optimal strain" : "Past your target";
+    const title = easy === "illness" ? "Take it easy today" : v > high ? "Past your target" : red || (v < low && (target.hold ?? 0) >= 0.5) ? "Keep strain light" : v < low ? "Room for more strain" : "Reaching optimal strain";
     out.push({ key: "strain", title, body: c, href: "/strain" });
   }
   const r = row?.recovery;
-  if (r?.value != null) out.push({ key: "recovery", title: RECOVERY_TITLE[recoveryBand(r.value)], body: recoveryInsight(r.drivers), href: "/recovery" });
+  if (r?.value != null) {
+    // "Ready for strain" must not sit next to "Take it easy today".
+    const title = easy === "illness" && r.value >= 34 ? "Recovered, but rest comes first" : RECOVERY_TITLE[recoveryBand(r.value)];
+    out.push({ key: "recovery", title, body: recoveryInsight(r.drivers), href: "/recovery" });
+  }
   const sl = sleepInsight(rows, day, ctx.timeZone);
   if (sl) out.push({ key: "sleep", title: "Last night’s sleep", body: sl, href: "/sleep" });
   return out;
@@ -332,6 +339,16 @@ function phoneDay(rows: Map<string, DayRow>, day: string, isToday: boolean): Key
   return stats.length ? stats : null;
 }
 
+/** A period is over once its last day is: the stored `partial` only knows that the last day has a row (Sunday morning does). */
+export const isPartial = (ctx: QueryCtx, r: { partial: boolean; end: string }) => r.partial || r.end >= todayOf(ctx);
+
+/** The finished weekly report covering `day`, or null: a past day links to its own week, not the newest. */
+async function weekReport(ctx: QueryCtx, day: string) {
+  const [r] = await ctx.db.select({ period: reports.period, data: reports.data }).from(reports).where(and(eq(reports.userId, ctx.userId), eq(reports.period, isoWeek(day))));
+  const d = r?.data as { partial: boolean; start: string; end: string; days: number } | undefined;
+  return d && d.days > 0 && !isPartial(ctx, d) ? { period: r.period, start: d.start, end: d.end } : null;
+}
+
 /** The latest complete week or month with a report. */
 export async function latestReport(ctx: QueryCtx, kind: "week" | "month") {
   const pattern = kind === "week" ? "____-W__" : "____-__";
@@ -343,7 +360,7 @@ export async function latestReport(ctx: QueryCtx, kind: "week" | "month") {
     .limit(3);
   for (const r of rows) {
     const d = r.data as { partial: boolean; start: string; end: string; days: number };
-    if (!d.partial && d.days > 0) return { period: r.period, start: d.start, end: d.end };
+    if (!isPartial(ctx, d) && d.days > 0) return { period: r.period, start: d.start, end: d.end };
   }
   return null;
 }

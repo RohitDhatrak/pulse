@@ -16,14 +16,29 @@ export async function currentSubscription() {
   return (await registration()).pushManager.getSubscription()
 }
 
+const send = async (sub: PushSubscription) =>
+  (await fetch("/push", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(sub.toJSON()) })).ok
+
+/**
+ * Sends this browser's subscription to the server again, which may have dropped it (a password reset, a signed-out
+ * session) or hold it for someone else. True when notifications really are on: subscribed, allowed and stored.
+ */
+export async function refreshPush(): Promise<boolean> {
+  try {
+    const sub = await currentSubscription()
+    return !!sub && Notification.permission === "granted" && (await send(sub))
+  } catch {
+    return false
+  }
+}
+
 /** "granted" and subscribed; "denied" when the user blocked notifications in the browser; "error" for the rest. */
 export async function enablePush(publicKey: string): Promise<"ok" | "denied" | "error"> {
   try {
     if ((await Notification.requestPermission()) !== "granted") return "denied"
     const reg = await registration()
     const sub = (await reg.pushManager.getSubscription()) ?? (await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key(publicKey) }))
-    const res = await fetch("/push", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(sub.toJSON()) })
-    if (!res.ok) {
+    if (!(await send(sub))) {
       await sub.unsubscribe()
       return "error"
     }

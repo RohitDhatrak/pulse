@@ -96,7 +96,7 @@ export const keyStats = [
 ] satisfies StatFixture[]
 
 export const sleepRows = [
-  { key: "hours", label: "Hours vs. needed", metric: ok(74), status: "sufficient" },
+  { key: "hours", label: "Hours vs. usual need", metric: ok(74), status: "sufficient" },
   { key: "consistency", label: "Sleep consistency", metric: ok(45), status: "poor" },
   { key: "efficiency", label: "Sleep efficiency", metric: ok(98), status: "optimal" },
   { key: "restorative", label: "Restorative sleep", metric: why<number>("awaiting_sleep_sync"), status: "optimal" },
@@ -252,7 +252,7 @@ export const timeline = {
 }
 
 export const insight = {
-  title: "Steady and healthy",
+  title: "Holding steady",
   body: "Your HRV is above your baseline while resting heart rate and sleep are typical, which lifted Recovery today.",
   action: { label: "See what shaped it", href: "#drivers" },
 }

@@ -100,10 +100,10 @@ export function atClock(day: string, min: number, zone: Zone): number {
 /** Seconds `tz` is ahead of UTC at instant `s`. */
 export const utcOffsetS = (s: number, zone: Zone) => wall(s, zone).asUtc - Math.floor(s);
 
-/** Minutes after local midnight of instant `s`, by the clock of the zone it was in. */
+/** Minutes past midnight the clock shows at instant `s`, in the zone it was in: 07:00 is 420 on days the clocks change too. */
 export function localMinutes(s: number, zone: Zone) {
-  const tz = zoneAt(zone, s);
-  return Math.round((s - localMidnight(localDay(s, tz), tz)) / 60);
+  const [h, m, sec] = wall(s, zone).time.split(":").map(Number);
+  return Math.round(h * 60 + m + sec / 60);
 }
 
 // Age from a `YYYY-MM-DD` birth date on a `YYYY-MM-DD` day. Both agree on every day: fractionalYears floors

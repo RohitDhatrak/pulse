@@ -24,6 +24,12 @@ describe("hardOrLateWorkout (SCORING_VERSION 23)", () => {
     expect(hardOrLateWorkout({ ...base, load: 100 })).toBe(false); // an ordinary training day
   });
 
+  it("for a light user, hard starts above the starter session, so one brisk walk is not (74)", () => {
+    const light = { ...base, priorLoads: Array(28).fill(3) };
+    expect(hardOrLateWorkout({ ...light, load: 20 })).toBe(false);
+    expect(hardOrLateWorkout({ ...light, load: 90 })).toBe(true);
+  });
+
   it("no history or no load: not hard", () => {
     expect(hardOrLateWorkout({ ...base, priorLoads: [], load: 500 })).toBe(false);
     expect(hardOrLateWorkout({ ...base, load: null })).toBe(false);

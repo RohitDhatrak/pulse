@@ -44,6 +44,27 @@ jobs:
           fi
       - run: pnpm test
 
+  # The landing page reads the app's own texts (site/src/data/metrics.ts), so an app change can break it.
+  site:
+    name: site
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: site
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: site/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+
   # Runs beside `checks`, not after it: the two are independent and e2e is the long one.
   e2e:
     name: e2e

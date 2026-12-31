@@ -55,14 +55,16 @@ flowchart TB
    - SpO2 is not one of its signals.
    - **Confounders** dampen the score ×0.45 and mark it "suppressed": alcohol, sauna or travel logged the day before,
      and *since version 23* **yesterday's hard or late workout**, detected by `load.hardOrLateWorkout`:
-     - hard: 2+ Day Strain points over your typical session of the 28 days before;
+     - hard: 2+ Day Strain points over your typical session of the 28 days before, taken as at least the starter session
+       (30 TRIMP, *since version 74*: one brisk walk was "hard" for someone who rarely walks);
      - late: a logged workout of 30+ minutes ending within 2 h of last night's sleep.
 
      It is named in the copy as "yesterday's hard or late workout", not as something you logged.
    - **An illness tag logged the day before overrides everything** (`alreadyUnwell`, from the journal's `illness`
-     tag). Once the baseline is trusted, the level is "alreadyUnwell" whatever the score, and the other confounders
+     tag). The level is "alreadyUnwell" whatever the score, and the other confounders
      don't apply. The copy is "Rest up - you logged feeling unwell", adding "and your numbers agree" when the score
-     reaches mild with at least one signal. Before the baseline is trusted it stays quiet, like any other night.
+     reaches mild with at least one signal. Before the baseline is trusted
+     the level is the same (*since version 74*; it stayed quiet before), but the copy never says the numbers agree.
 
 ## Inputs
 

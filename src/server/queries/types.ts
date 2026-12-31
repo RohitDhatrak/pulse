@@ -145,6 +145,8 @@ export type HomeVM = {
     /** 0–21. */
     strain: Metric<number>;
     strainTarget: [number, number] | null;
+    /** A rest day's target: a ceiling, not a goal. */
+    strainCeiling?: boolean;
     soFar: boolean;
     /** The one reason line under the dials: Recovery's, else Sleep's, else Strain's. */
     reason: { reason: ReasonCode; nightsLeft?: number } | null;
@@ -217,7 +219,7 @@ export type StrainVM = {
   isToday: boolean;
   strain: Metric<number>;
   soFar: boolean;
-  target: Metric<{ low: number; high: number; estimate: boolean; acwrRule: "capped" | "returning" | null; easy?: "illness" | "red" }>;
+  target: Metric<{ low: number; high: number; estimate: boolean; acwrRule: "capped" | "returning" | null; easy?: "illness" | "red"; hold?: number }>;
   summary: KeyStat[];
   coach: string | null;
   hr: Metric<HrChart>;
@@ -225,6 +227,8 @@ export type StrainVM = {
   maxHr: number;
   /** How the zones are set: five on heart-rate reserve from the day's resting and max heart rate. */
   zoneNote: string;
+  /** Google has no minute-by-minute steps for part of the day, so brisk walking may be missing from Strain. */
+  stepsMissing: boolean;
   activities: ActivityItem[];
   trend: Trend;
   /** 30 days ending on the day: total kcal split into active and resting (resting = total − active, never below 0). */
@@ -508,7 +512,7 @@ export type SettingsVM = {
   };
   import: { done: number; total: number } | null;
   sync: { key: string; label: string; lastSuccessAt: number | null; status: "ok" | "stale" | "error" | "never"; error: string | null }[];
-  profile: { birthDate: string; age: number; sex: "male" | "female"; maxHr: number; maxHrSource: "set" | "estimated"; timeZone: string; rezoned: boolean; heightCm: number | null };
+  profile: { birthDate: string; age: number; sex: "male" | "female"; maxHr: number; maxHrSource: "set" | "estimated"; timeZone: string; rezoned: boolean; heightCm: number | null; /** The height is Google’s, not one the user typed. */ heightFromGoogle?: boolean };
   /** "Count my data from" (scoring version 34): the day, if set, and a device switch to suggest, if any. */
   dataFrom: { day: string | null; suggestion: { day: string; from: string; to: string } | null };
   version: string;

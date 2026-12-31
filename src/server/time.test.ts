@@ -63,7 +63,11 @@ function checkDay(tz: string, d: string) {
   const hours = (next - m) / 3600;
   // 23, 23.5, 24, 24.5 or 25 h for DST; Antarctica/Casey moved its offset by 3 h in 2020.
   expect(Math.abs(hours - 24) <= 3 && Number.isInteger(hours * 4), `${at} lasts ${hours} h`).toBe(true);
-  expect([localMinutes(m, tz), localMinutes(next - 60, tz)], `${at} minutes`).toEqual([0, hours * 60 - 1]);
+  // What the clock shows, not the minutes gone by since midnight.
+  for (const s of [m, m + 7 * 3600, next - 60]) {
+    const [h, min] = wall(s, tz).time.split(":").map(Number);
+    expect(localMinutes(s, tz), `${at} minutes`).toBe(h * 60 + min);
+  }
   // The day opens at 00:00 on the clock, unless the clocks jump past midnight at that very instant.
   if (offset(m, tz) === offset(m - 1, tz)) expect(wall(m, tz).time, at).toBe("00:00:00");
 }
@@ -112,7 +116,11 @@ describe("local days across zones and DST", () => {
     const m = localMidnight("2021-10-29", "Asia/Amman");
     expect(wall(m, "Asia/Amman").time).toBe("00:00:00");
     expect(wall(m + 3600, "Asia/Amman").time).toBe("00:00:00"); // the clocks went back to midnight
-    expect(localMinutes(m + 3600 + 60, "Asia/Amman")).toBe(61);
+    expect(localMinutes(m + 3600 + 60, "Asia/Amman")).toBe(1);
+  });
+
+  it("07:00 is minute 420 on the days the clocks change (audit issue 69)", () => {
+    for (const [day, utc] of [["2026-03-29", "06:00"], ["2026-10-25", "07:00"]]) expect(localMinutes(Date.parse(`${day}T${utc}:00Z`) / 1000, "Europe/London")).toBe(420);
   });
 
   it("addDays and daysBetween are calendar arithmetic, whatever the zone", () => {

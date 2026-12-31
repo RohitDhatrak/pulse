@@ -25,7 +25,7 @@ describe("getSleep", () => {
     const need = vm.hoursVsNeed.value!;
     expect(need.calibrating).toBe(false);
     expect(need.needMin).toBeCloseTo(need.parts.baselineMin + need.parts.strainMin + need.parts.debtMin - need.parts.napMin, 6);
-    expect(vm.summary.map((s) => s.label)).toEqual(["Hours vs. needed", "Sleep consistency", "Sleep efficiency", "Restorative sleep"]);
+    expect(vm.summary.map((s) => s.label)).toEqual(["Hours vs. usual need", "Sleep consistency", "Sleep efficiency", "Restorative sleep"]);
     expect(vm.summary.every((s) => s.status)).toBe(true);
     const consistency = vm.summary[1].metric.value!;
     expect(consistency).toBeGreaterThan(50);
@@ -192,8 +192,8 @@ describe("the restorative display by age (SCORING_VERSION 43)", () => {
 
 describe("insightOf", () => {
   const TZ = "Asia/Kolkata";
-  const night = (day: string, bedMin: number, asleepMin: number, performance: number) =>
-    [day, { sleep: { performance, needHours: 7.9, consistency: 85, main: { start: localMidnight(day, TZ) + bedMin * 60, asleepMin } } }] as unknown as [string, DayRow];
+  const night = (day: string, bedMin: number, asleepMin: number, performance: number, consistency = 70) =>
+    [day, { sleep: { performance, needHours: 7.9, consistency, main: { start: localMidnight(day, TZ) + bedMin * 60, asleepMin } } }] as unknown as [string, DayRow];
   const text = (bedMin: number, asleepMin: number, performance: number) =>
     insightOf(new Map([night("2026-10-24", 0, 470, 92), night("2026-10-25", 0, 470, 92), night("2026-10-26", 0, 470, 92), night("2026-10-27", bedMin, asleepMin, performance)]), "2026-10-27", TZ);
 
@@ -204,5 +204,11 @@ describe("insightOf", () => {
 
   it("a long enough night still gets the bedtime message", () => {
     expect(text(60, 450, 90)).toBe("Your sleep was optimal. Consistency is the easiest win: you went to bed 60 minutes later than usual.");
+  });
+
+  it("consistency that is already optimal is not \"the easiest win\", and one or two nights are no usual schedule", () => {
+    const nights = [night("2026-10-24", 0, 470, 92), night("2026-10-25", 0, 470, 92), night("2026-10-26", 0, 470, 92)];
+    expect(insightOf(new Map([...nights, night("2026-10-27", 60, 450, 90, 85)]), "2026-10-27", TZ)).toBe("Your sleep was optimal. You went to bed 60 minutes later than usual, but your schedule is still steady.");
+    expect(insightOf(new Map(nights), "2026-10-25", TZ)).toBe("Your sleep was optimal. You slept close to your need.");
   });
 });

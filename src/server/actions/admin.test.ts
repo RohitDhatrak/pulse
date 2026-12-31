@@ -7,8 +7,8 @@ import type { Db } from "../db";
 import { account, oauthTokens, session, user } from "../db/schema";
 import { addUser, freshDb, USER } from "../testing";
 import { coachAccess, coachMode } from "../coach/store";
-import { coachTexts, textHistory } from "../coach/texts";
-import { createInviteAction, deleteAccountAction, resetPasswordAction, revokeInviteAction, saveCoachTextAction, setCoachAllowedAction, setCoachModeAction, setRoleAction, setSignupModeAction, signOutEverywhereAction } from "./admin";
+import { coachTexts, DEFAULTS, textHistory } from "../coach/texts";
+import { createInviteAction, deleteAccountAction, resetCoachTextAction, resetPasswordAction, revokeInviteAction, saveCoachTextAction, setCoachAllowedAction, setCoachModeAction, setRoleAction, setSignupModeAction, signOutEverywhereAction } from "./admin";
 
 const h = vi.hoisted(() => ({ db: undefined as unknown, cfg: undefined as unknown, user: null as unknown }));
 vi.mock("../auth", async (orig) => ({ ...(await orig<object>()), currentUser: async () => h.user }));
@@ -141,6 +141,12 @@ it("coach wording: only admins save it, only known keys, never empty or too long
   expect(await saveCoachTextAction("tool.get_day", "Back again.")).toEqual(DONE);
   expect((await coachTexts(db))("tool.get_day")).toBe("Back again.");
   expect((await textHistory(db)).map((v) => v.body)).toEqual(["Back again.", "One day's numbers."]);
+  // A reset stores no copy of the default, so a better default in an update is used.
+  expect(await resetCoachTextAction("tool.get_day")).toEqual(DONE);
+  expect((await textHistory(db))[0].body).toBe("");
+  expect((await coachTexts(db))("tool.get_day")).toBe(DEFAULTS["tool.get_day"]);
+  as(member);
+  expect(await resetCoachTextAction("tool.get_day")).toEqual(NOT_ADMIN);
 });
 
 it("coach access: only admins set the mode or pick accounts, and owners aren't changed", async () => {

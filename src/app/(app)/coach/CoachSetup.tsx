@@ -3,6 +3,7 @@
 import * as React from "react"
 import { useRouter } from "next/navigation"
 import { ArrowUpRight, LoaderCircle } from "lucide-react"
+import { failed } from "@/lib/action"
 import { saveProviderAction, setConsentAction } from "@/server/actions/coach"
 import { AuthField } from "@/components/auth/AuthForm"
 import { Button } from "@/components/ui/button"
@@ -32,7 +33,7 @@ export function Consent() {
         disabled={pending}
         onClick={() =>
           start(async () => {
-            const r = await setConsentAction(true).catch(() => ({ ok: false as const, error: "Couldn’t reach Pulse. Try again." }))
+            const r = await setConsentAction(true).catch(failed("Couldn’t reach Pulse. Try again."))
             if (!r.ok) return setError(r.error)
             router.refresh()
           })
@@ -63,7 +64,7 @@ export function ProviderForm({ providers, current, onSaved }: { providers: Provi
     const apiKey = p.needsKey ? String(new FormData(e.currentTarget).get("apiKey") ?? "") : null
     setError(null)
     start(async () => {
-      const r = await saveProviderAction({ provider: id, model, apiKey }).catch(() => ({ ok: false as const, error: "Couldn’t reach Pulse. Try again." }))
+      const r = await saveProviderAction({ provider: id, model, apiKey }).catch(failed("Couldn’t reach Pulse. Try again."))
       if (!r.ok) return setError(r.error)
       onSaved?.()
       router.refresh()

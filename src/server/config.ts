@@ -29,7 +29,7 @@ const Env = z
       .pipe(z.array(z.email("must be comma-separated email addresses")))
       .optional(),
     /** Coach: an OpenAI-compatible server the owner runs (Ollama, LM Studio), offered to users with no key needed. */
-    COACH_LOCAL_URL: z.url("must be a URL, e.g. http://localhost:11434/v1").optional(),
+    COACH_LOCAL_URL: z.url("must be a URL, e.g. http://host.docker.internal:11434/v1 (localhost only without Docker)").optional(),
     COACH_LOCAL_MODEL: z.string().optional(),
     /** Tests and e2e only: a scripted coach model. Refused in production. */
     COACH_MOCK: z.stringbool().default(false),

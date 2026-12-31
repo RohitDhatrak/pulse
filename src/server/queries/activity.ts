@@ -20,6 +20,7 @@ import {
   toStrain,
   countedFrom,
 } from "./common";
+import { strainToTrimp } from "@/core/scoring/strain";
 import { hrChartOf, zoneNote, zoneRows } from "./strain";
 import type { Metric } from "@/lib/reasons";
 import type { ActivityVM, KeyStat, ZoneRow } from "./types";
@@ -58,11 +59,13 @@ export async function getActivity(requestedId: string, ctx: QueryCtx): Promise<A
   const durationMin = (x: ExerciseRow) => (x.endTs - x.startTs) / 60;
   // Distance for the kinds that travel (pace for runs and walks), before the heart-rate tiles (spec §11 EX3).
   const here = distanceOf(e);
+  // A stop-and-go walk has no meaningful pace: the tile is left out rather than empty.
+  const slow = here.distanceKm != null && here.paceS == null;
   const travels = kind === "run" || kind === "walk" || kind === "ride";
   const distance = travels
     ? [
         { ...tile("distance", "Distance", here.distanceKm, "km", same.map((x) => distanceOf(x).distanceKm), "no_data"), format: "decimal2" as const },
-        ...(kind === "ride" ? [] : [{ ...tile("pace", "Pace", here.paceS, "/km", same.map((x) => distanceOf(x).paceS), "no_data"), format: "pace" as const }]),
+        ...(kind === "ride" || slow ? [] : [{ ...tile("pace", "Pace", here.paceS, "/km", same.map((x) => distanceOf(x).paceS), "no_data"), format: "pace" as const }]),
       ]
     : [];
   const stats = [
@@ -93,7 +96,7 @@ export async function getActivity(requestedId: string, ctx: QueryCtx): Promise<A
     hr: hrChartOf(ctx, row, e.day, e.day === todayOf(ctx), series, recent.filter((y) => y.id === id), e.startTs - 600, e.endTs + 600),
     zones: a ? withTypical(zoneRows(row, a.zoneSeconds), same.flatMap((x) => { const z = statOf(x)?.zoneSeconds; return z ? [z] : []; })) : none(reason),
     maxHr: row?.s1?.maxHr ?? ctx.profile.maxHr,
-    zoneNote: zoneNote(row, ctx),
+    zoneNote: zoneNote(row, ctx, a?.effort != null ? { trimp: strainToTrimp(a.effort), seconds: a.zoneSeconds } : undefined),
     hrr,
   };
 }

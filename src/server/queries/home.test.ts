@@ -15,7 +15,7 @@ import { getMore, getSettings, getShellStatus } from "./settings";
 import { getSleep } from "./sleep";
 import { getStrain } from "./strain";
 
-const REASONS = ["calibrating", "no_hrv_last_night", "awaiting_sleep_sync", "insufficient_hr_data", "band_not_worn", "no_data"];
+const REASONS = ["calibrating", "no_hrv_last_night", "awaiting_sleep_sync", "insufficient_hr_data", "band_not_worn", "steps_missing", "no_data"];
 const BEFORE_WAKE = Date.parse("2026-10-02T05:00:00+05:30") / 1000;
 
 /** Walks a view model: no NaN or ±Infinity anywhere, and every null metric carries a known reason. Collects reasons and tags. */

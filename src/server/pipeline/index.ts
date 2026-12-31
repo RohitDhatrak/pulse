@@ -7,7 +7,9 @@
 //
 // Determinism: the same database gives byte-identical daily_scores, and writes only touch rows whose
 // JSON differs, so an unchanged recompute writes nothing.
+import { eq } from "drizzle-orm";
 import { type Db, getDb, row, sql } from "../db";
+import { dailyScores, intradaySeries, reports } from "../db/schema";
 import { getProfile, zoneOf } from "../profile";
 import { load } from "./data";
 import { stage1 } from "./stage1";
@@ -24,9 +26,10 @@ export async function recomputeIfNeeded(userId: number, changed: boolean): Promi
   const db = getDb();
   if (!changed && !(await needsRecompute(db, userId))) return;
   // Scores need age and sex: before onboarding, sync keeps importing and scoring waits.
-  const profile = await getProfile(db, userId);
-  if (!profile) return;
-  await recompute(db, { userId, timeZone: zoneOf(profile), profile, dataFrom: profile.dataFrom ?? null });
+  if (!(await getProfile(db, userId))) return;
+  await claimDirty(db, userId); // before the profile is read: a change saved later keeps its marks for the next run
+  const profile = (await getProfile(db, userId))!;
+  await recompute(db, { userId, timeZone: zoneOf(profile), profile, dataFrom: profile.dataFrom ?? null }, { claimed: true });
   console.info(`[pipeline] user ${userId} recomputed in ${lastRun.ms} ms (stage 1: ${lastRun.stage1Days.length} days)`);
 }
 
@@ -44,11 +47,30 @@ export async function needsRecompute(db: Db, userId: number): Promise<boolean> {
   return !!r?.v;
 }
 
-/** Runs both stages for one user. The worker never overlaps runs for a user. */
-export async function recompute(db: Db, opts: PipelineOptions) {
+/**
+ * Takes the dirty marks into the run: a marked day's row gets scoring version 0 (also when it has no row yet), which
+ * stage 1 reads as "redo". Marks made while the run is going stay for the next one, and a crash loses none, since a row
+ * at version 0 makes `needsRecompute` true.
+ */
+export async function claimDirty(db: Db, userId: number): Promise<void> {
+  await db.execute(sql`with taken as (delete from intraday_dirty where user_id = ${userId} returning user_id, day)
+    insert into daily_scores (user_id, day, scoring_version) select user_id, day, 0 from taken
+    on conflict (user_id, day) do update set scoring_version = 0`);
+}
+
+/**
+ * Runs both stages for one user. The worker never overlaps runs for a user. `claimed`: the caller took the dirty marks
+ * before reading the profile in `opts`; taking them again here would lose a change saved in between.
+ */
+export async function recompute(db: Db, opts: PipelineOptions, { claimed = false } = {}) {
   const t0 = performance.now();
+  if (!claimed) await claimDirty(db, opts.userId);
   const data = await load(db, opts);
   if (!data) {
+    // Nothing counts ("Count my data from" a day with no data yet): no scores or reports from before it either.
+    await db.transaction(async (tx) => {
+      for (const t of [dailyScores, intradaySeries, reports]) await tx.delete(t).where(eq(t.userId, opts.userId));
+    });
     Object.assign(lastRun, { stage1Days: [], ms: Math.round(performance.now() - t0), stage1Ms: 0, stage2Ms: 0 });
     return lastRun;
   }

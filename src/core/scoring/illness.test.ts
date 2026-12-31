@@ -84,6 +84,12 @@ describe("IllnessSignalEngineTest", () => {
     expect(r.copy).not.toContain("Heads-up");
   });
 
+  it("a logged illness counts without a trusted baseline, and claims no agreement from the numbers (74)", () => {
+    const r = evaluate(classic, { baselineTrusted: false, alreadyUnwell: true }, labels);
+    expect(r.level).toBe("alreadyUnwell");
+    expect(r.copy).not.toContain("agree");
+  });
+
   it("below-threshold signals are mild, not raised", () => {
     const r = evaluate({ restingHR: reading(2.6), skinTemp: reading(2.6) }, {}, labels);
     expect(r.signalCount).toBe(2);

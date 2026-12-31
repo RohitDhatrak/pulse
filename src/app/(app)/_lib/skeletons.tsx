@@ -27,7 +27,7 @@ const rows = (n: number, Row: (i: number) => React.ReactNode) => Array.from({ le
 
 const SUMMARY: Record<string, string[]> = {
   Strain: ["Strain Target", "Heart rate zones 1-3", "Heart rate zones 4-5", "Strength activity time", "Steps"],
-  Sleep: ["Hours vs. needed", "Sleep consistency", "Sleep efficiency", "Restorative sleep"],
+  Sleep: ["Hours vs. usual need", "Sleep consistency", "Sleep efficiency", "Restorative sleep"],
 }
 
 function CardSkeleton({ title, className, children }: { title: string; className?: string; children: React.ReactNode }) {

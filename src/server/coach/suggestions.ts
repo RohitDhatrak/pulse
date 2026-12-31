@@ -16,5 +16,6 @@ export async function coachSuggestions(ctx: QueryCtx) {
     asleepMinutes: row?.sleep?.main?.asleepMin ?? null,
     strain: row?.s1?.effort == null ? null : toStrain(row.s1.effort),
     targetHigh: target?.reason === null ? target.high : null,
+    restDay: target?.reason === null && !!target.easy,
   });
 }

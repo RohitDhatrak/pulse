@@ -47,8 +47,8 @@ export const STRAIN_INFO: InfoContent = {
   body: (
     <>
       <p>
-        Strain measures the cardiovascular load of your day on a 0 to 21 scale, from the time you spend at higher heart rates. The scale is
-        non-linear: each point is harder to earn than the last.
+        Strain measures the cardiovascular load of your day on a 0 to 21 scale, from the time you spend at higher heart rates, plus brisk
+        walking that stays below zone 1. The scale is non-linear: each point is harder to earn than the last.
       </p>
       <Rows
         rows={[

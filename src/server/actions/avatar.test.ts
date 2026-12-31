@@ -1,8 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { eq } from "drizzle-orm";
 import type { Db } from "../db";
 import { exercises, hrvDays, journalEntries, oauthTokens, sleepAwakenings, sleepSessions, spo2Days } from "../db/schema";
 import { writeSamples } from "../samples";
-import { avatarSrc, connectedGoogleEmail, forgetSyncedData, ownerName, setAvatar, setGoogleAccount, uploadedAvatar } from "../avatar";
+import { avatarSrc, connectedGoogleEmail, forgetSyncedData, ownerName, setAvatar, uploadedAvatar } from "../avatar";
 import { addUser, freshDb, USER } from "../testing";
 import { removeAvatar, uploadAvatar } from "./avatar";
 
@@ -21,13 +22,15 @@ const form = (file: File) => {
   return f;
 };
 const grant = (userId: number) => ({ userId, accessToken: "a", refreshToken: "r", expiresAt: 1, scope: "s", updatedAt: 1 });
+const setGoogle = (userId: number, googleEmail: string, googleName: string) =>
+  db.update(oauthTokens).set({ googleEmail, googleName, googlePicture: PHOTO }).where(eq(oauthTokens.userId, userId));
 const PHOTO = "https://lh3.googleusercontent.com/a/me";
 
 beforeEach(async () => {
   db = h.db = await freshDb();
   other = await addUser(db);
   await db.insert(oauthTokens).values([grant(USER), grant(other)]);
-  await setGoogleAccount(db, USER, { email: "fit@gmail.com", name: "Fit Person", picture: PHOTO });
+  await setGoogle(USER, "fit@gmail.com", "Fit Person");
   h.user = ME;
 });
 
@@ -65,11 +68,11 @@ describe("Google account", () => {
     expect([await ownerName(db, other), await connectedGoogleEmail(db, other)]).toEqual([null, null]);
   });
 
-  it("forgetSyncedData clears only that user's synced rows and Google name and photo; the journal stays", async () => {
+  it("forgetSyncedData clears only that user's synced rows; the journal stays", async () => {
     const ex = (userId: number) => ({ userId, id: "x", day: "2026-09-01", startTs: 1, endTs: 2, type: "WALKING", source: "google" });
     await db.insert(exercises).values([ex(USER), ex(other)]);
     await db.insert(journalEntries).values({ userId: USER, day: "2026-09-01", tag: "alcohol", value: 1 });
-    await setGoogleAccount(db, other, { email: "o@gmail.com", name: "Other", picture: PHOTO });
+    await setGoogle(other, "o@gmail.com", "Other");
     // Version 35's tables: overnight samples and a night's brief awakenings.
     for (const u of [USER, other]) {
       await writeSamples(db, "hrv", u, [{ ts: 1_790_000_000, v: 313 }]);
@@ -81,9 +84,6 @@ describe("Google account", () => {
     expect(await db.select({ userId: exercises.userId }).from(exercises)).toEqual([{ userId: other }]);
     for (const t of [hrvDays, spo2Days, sleepAwakenings]) expect(await db.select({ userId: t.userId }).from(t)).toEqual([{ userId: other }]);
     expect(await db.select().from(journalEntries)).toHaveLength(1);
-    expect(await ownerName(db, USER)).toBeNull();
-    expect(await avatarSrc(db, USER)).toBeNull();
-    expect(await connectedGoogleEmail(db, USER)).toBe("fit@gmail.com");
     expect(await ownerName(db, other)).toBe("Other");
   });
 });

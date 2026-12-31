@@ -31,6 +31,8 @@ export type ScoreDialProps = {
   extraTags?: TagKind[]
   /** Strain Target range on the 0-21 track. */
   target?: readonly [number, number] | null
+  /** The target is a rest day's ceiling: the band runs from 0 and no tick marks a goal. */
+  targetCeiling?: boolean
   /** Overrides the default label ("Recovery", "Strain"…). Required for `stat`. */
   label?: string
   /** `stat` only: colour token, domain max, value format and unit. */
@@ -141,7 +143,8 @@ export function ScoreDial(props: ScoreDialProps) {
     const inner = r - 4 - ring
     return { ring, outer: pct(r - 4), inner: pct(inner), needleInner: pct(inner - 22), tailStart: (inner - 22) / r, headStart: (inner - 2) / r }
   })()
-  const target = variant === "strain" ? props.target : null
+  const ceiling = !!props.targetCeiling
+  const target = variant === "strain" && props.target ? ([ceiling ? 0 : props.target[0], props.target[1]] as const) : null
   const tagNode = (
     <MetricTags provisional={!empty && props.provisional} tags={empty ? undefined : props.tags} extra={props.extraTags} />
   )
@@ -156,6 +159,7 @@ export function ScoreDial(props: ScoreDialProps) {
     reasonText: reason?.long,
     bandWord: r.word?.text ?? (props.status && value !== null ? props.status[0].toUpperCase() + props.status.slice(1) : undefined),
     target,
+    targetCeiling: ceiling,
     soFar: props.extraTags?.includes("so_far"),
   })
 
@@ -241,7 +245,7 @@ export function ScoreDial(props: ScoreDialProps) {
       )}
 
       {/* Strain Target tick: one white tick across the ring, above the fill (the reference app, [latest-strain-1]). */}
-      {target && (
+      {target && !ceiling && (
         <ChartContainer config={{}} className={CHART_RESET} initialDimension={{ width: s.d, height: s.d }}>
           <PieChart accessibilityLayer={false} margin={{ top: 0, right: 0, bottom: 0, left: 0 }}>
             <Pie

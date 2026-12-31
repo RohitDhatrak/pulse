@@ -5,7 +5,8 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation"
 import { Camera, KeyRound, Monitor, Moon, Pencil, Sun } from "lucide-react"
 import { useTheme } from "@/hooks/use-theme"
 import { toast } from "sonner"
-import { uploadAvatar } from "@/server/actions/avatar"
+import { failed, STALE } from "@/lib/action"
+import { removeAvatar, uploadAvatar } from "@/server/actions/avatar"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { ResponsiveSheet } from "@/components/shells/ResponsiveSheet"
@@ -47,13 +48,13 @@ export function OAuthToast() {
 export function DisconnectButton() {
   const [open, setOpen] = React.useState(false)
   const [pending, setPending] = React.useState(false)
-  const [error, setError] = React.useState(false)
+  const [error, setError] = React.useState<string | null>(null)
   const run = async () => {
     setPending(true)
-    setError(false)
-    const r = await disconnectGoogle().catch(() => ({ ok: false as const, error: "network" }))
+    setError(null)
+    const r = await disconnectGoogle().catch(failed("network"))
     setPending(false)
-    if (!r.ok) return setError(true)
+    if (!r.ok) return setError(r.error === STALE ? STALE : "Couldn’t reach Google to remove access. Check your connection and try again.")
     setOpen(false)
     toast.success("Google access removed")
   }
@@ -70,7 +71,7 @@ export function DisconnectButton() {
           </DialogHeader>
           {error && (
             <p role="alert" className="text-xs leading-4 font-medium text-recovery-red-text">
-              Couldn’t reach Google to remove access. Check your connection and try again.
+              {error}
             </p>
           )}
           <DialogFooter>
@@ -95,7 +96,7 @@ export function SwitchGoogleButton({ current }: { current: string | null }) {
   const [open, setOpen] = React.useState(false)
   return (
     <>
-      <Button variant="secondary" size="touch" className="w-full" aria-label="Change password" onClick={() => setOpen(true)}>
+      <Button variant="secondary" size="touch" className="w-full" onClick={() => setOpen(true)}>
         Switch Google account
       </Button>
       <Dialog open={open} onOpenChange={setOpen}>
@@ -128,6 +129,7 @@ function authErrorText(e: { status?: number; code?: string }, wrongPassword: str
   if (e.code === "INVALID_PASSWORD") return wrongPassword
   if (e.code === "PASSWORD_TOO_SHORT") return "Use at least 10 characters."
   if (e.code === "PASSWORD_TOO_LONG") return "Use at most 128 characters."
+  if (e.code === "LAST_ADMIN") return "You’re this server’s only admin. Make someone else an admin first, or delete the other accounts."
   return "Something went wrong. Try again."
 }
 const offline = () => ({ data: null, error: { status: 0 } })
@@ -281,8 +283,7 @@ export function EditProfileButton({ defaults }: { defaults: ProfileDefaults }) {
 const UPLOAD_FAILED = "Couldn’t upload the photo. Check your connection and try again."
 
 /**
- * Settings › Account: change the photo (pick, crop in a sheet, then upload a 512 px WebP) and, for an uploaded one,
- * remove it. The photo is shrunk in the browser so a phone photo never meets the Server Action body limit.
+ * Settings › Account: change the photo (pick, crop in a sheet, then upload a 512 px WebP). The photo is shrunk in the browser so a phone photo never meets the Server Action body limit.
  */
 export function AvatarButtons() {
   const router = useRouter()
@@ -325,7 +326,7 @@ export function AvatarButtons() {
           form.set("photo", new File([blob], blob.type === "image/webp" ? "avatar.webp" : "avatar.jpg", { type: blob.type }))
           return uploadAvatar(form)
         })
-        .catch(() => ({ ok: false as const, error: UPLOAD_FAILED }))
+        .catch(failed(UPLOAD_FAILED))
       if (!r.ok) return setError(r.error)
       setCropping(false)
       done(r, "Photo updated")
@@ -340,6 +341,24 @@ export function AvatarButtons() {
       </Button>
       <AvatarCropSheet photo={photo} open={cropping} pending={pending} error={error} onCancel={() => setCropping(false)} onUse={use} />
     </div>
+  )
+}
+
+/** Settings › Account, for an uploaded photo: deletes it, back to the Google photo or the plain avatar. */
+export function RemovePhotoButton() {
+  const router = useRouter()
+  const [pending, start] = React.useTransition()
+  const remove = () =>
+    start(async () => {
+      const r = await removeAvatar().catch(failed("Couldn’t remove the photo. Check your connection and try again."))
+      if (!r.ok) return void toast.error(r.error, { id: "avatar" })
+      router.refresh()
+      toast.success("Photo removed", { id: "avatar" })
+    })
+  return (
+    <Button variant="outline" size="touch" className="col-span-2 w-full" disabled={pending} aria-busy={pending || undefined} onClick={remove}>
+      {pending ? "Removing…" : "Remove photo"}
+    </Button>
   )
 }
 

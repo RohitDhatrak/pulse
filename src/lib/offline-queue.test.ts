@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const save = vi.fn();
 vi.mock("@/server/actions/journal", () => ({ saveJournalEntry: (...a: unknown[]) => save(...a) }));
-const { enqueue, flushQueue, queued } = await import("./offline-queue");
+const { dequeue, enqueue, flushQueue, queued, queuedFor } = await import("./offline-queue");
 
 beforeEach(() => {
   localStorage.clear();
@@ -48,6 +48,25 @@ describe("offline check-in queue", () => {
     await flushQueue(1);
     expect(localStorage.getItem("pulse:journal-queue")).toBeNull();
     expect(save).not.toHaveBeenCalled();
+  });
+
+  it("an answer given again while the queue is being sent never goes out after the newer one", async () => {
+    enqueue(1, [{ day: "2026-10-01", tag: "a", value: true }, { day: "2026-10-01", tag: "b", value: true }]);
+    save.mockImplementationOnce(async () => {
+      enqueue(1, [{ day: "2026-10-01", tag: "b", value: false }]);
+      return { ok: true, data: undefined };
+    });
+    await flushQueue(1);
+    expect(save).toHaveBeenCalledTimes(1);
+    expect(queuedFor(1, "2026-10-01")).toEqual([{ day: "2026-10-01", tag: "b", value: false }]);
+  });
+
+  it("dequeue takes the sent answer only; a newer one for the same behaviour stays", () => {
+    enqueue(1, [{ day: "2026-10-01", tag: "a", value: false }]);
+    dequeue(1, { day: "2026-10-01", tag: "a", value: true });
+    expect(queued(1)).toBe(1);
+    dequeue(1, { day: "2026-10-01", tag: "a", value: false });
+    expect(queued(1)).toBe(0);
   });
 
   it("does nothing while offline", async () => {

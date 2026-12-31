@@ -7,7 +7,8 @@ import { randomBytes } from "node:crypto";
 import { and, eq } from "drizzle-orm";
 import { decodeJwt } from "jose";
 import type { Db } from "../../db";
-import { oauthTokens } from "../../db/schema";
+import { oauthTokens, user } from "../../db/schema";
+import { forgetSyncedData } from "../../avatar";
 
 const AUTH_URL = "https://accounts.google.com/o/oauth2/v2/auth";
 const TOKEN_URL = "https://oauth2.googleapis.com/token";
@@ -203,9 +204,12 @@ function verifiedAccount(idToken: string | undefined, clientId: string): { email
 /**
  * Exchanges an authorization code and stores the grant in the user's `oauth_tokens` row, clearing any
  * revocation. Returns the Google account's email, photo and name, which the row keeps too (Settings).
+ * - Another Google account than the one the stored data came from (also after a Disconnect): that data is cleared in the
+ *   same transaction, so two accounts never mix and a sync can't start in between.
  * - Without a refresh token (no consent screen), only the access token of a still-working grant is
  *   updated. With no such grant it stores nothing and throws `auth_revoked`: accepting it would give
- *   a connection that syncs for an hour and then stops.
+ *   a connection that syncs for an hour and then stops. `needs_consent`: the same for another account, whose access
+ *   token must not sit beside the old account's refresh token.
  */
 export async function exchangeCode(
   db: Db,
@@ -230,12 +234,28 @@ export async function exchangeCode(
   await requireHealthProfile(fetchFn, r.accessToken);
   const t = Math.floor(now() / 1000);
   const who = { googleEmail: account.email, googleName: account.name, googlePicture: account.picture };
+  const [before] = await db
+    .select({ synced: user.syncedGoogleEmail, granted: oauthTokens.googleEmail })
+    .from(user)
+    .leftJoin(oauthTokens, eq(oauthTokens.userId, user.id))
+    .where(eq(user.id, userId));
+  /** Stores the grant first: its row lock holds back a sync still writing for the old account until the wipe is done. */
+  const store = (write: (tx: Db) => Promise<unknown>) =>
+    storeTokens("token exchange", () =>
+      db.transaction(async (tx) => {
+        await write(tx);
+        const previous = before?.synced ?? before?.granted;
+        if (previous && previous !== account.email) await forgetSyncedData(tx, userId);
+        await tx.update(user).set({ syncedGoogleEmail: account.email }).where(eq(user.id, userId));
+      }),
+    );
   if (!r.refreshToken) {
     if (!(await hasGrant(db, userId))) {
       throw new GoogleError("auth_revoked", r.status, "token exchange returned no refresh_token; revoke the app's access in your Google account and connect again");
     }
-    await storeTokens("token exchange", () =>
-      db
+    if (before?.granted && before.granted !== account.email) throw new GoogleError("needs_consent", r.status, "token exchange");
+    await store((tx) =>
+      tx
         .update(oauthTokens)
         .set({ accessToken: r.accessToken, expiresAt: t + r.expiresIn, updatedAt: t, ...who })
         .where(eq(oauthTokens.userId, userId)),
@@ -251,8 +271,8 @@ export async function exchangeCode(
     updatedAt: t,
     ...who,
   };
-  await storeTokens("token exchange", () =>
-    db.insert(oauthTokens).values({ userId, ...row }).onConflictDoUpdate({ target: oauthTokens.userId, set: row }),
+  await store((tx) =>
+    tx.insert(oauthTokens).values({ userId, ...row }).onConflictDoUpdate({ target: oauthTokens.userId, set: row }),
   );
   return account;
 }

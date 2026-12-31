@@ -3,7 +3,7 @@
 import * as React from "react"
 import { Check } from "lucide-react"
 import { toast } from "sonner"
-import { disablePush, currentSubscription, enablePush, pushSupported } from "@/lib/push-client"
+import { disablePush, enablePush, pushSupported, refreshPush } from "@/lib/push-client"
 import { useInstall } from "@/lib/install"
 import { SectionShell } from "@/components/shells/SectionShell"
 import { Button } from "@/components/ui/button"
@@ -26,8 +26,7 @@ export function AppSettings({ pushKey }: { pushKey: string | null }) {
     const read = async () => {
       if (!pushSupported()) return "unsupported" as const
       if (Notification.permission === "denied") return "denied" as const
-      const sub = await currentSubscription().catch(() => null)
-      return sub && Notification.permission === "granted" ? ("on" as const) : ("off" as const)
+      return (await refreshPush()) ? ("on" as const) : ("off" as const)
     }
     read().then((v) => live && setPush(v))
     return () => {
@@ -100,7 +99,7 @@ export function AppSettings({ pushKey }: { pushKey: string | null }) {
   )
 }
 
-/** Sign out: first drops this device's push subscription (so the next person to sign in here isn't sent your alerts), then posts to /logout. A plain form post when there's nothing to drop, so it works before hydration. */
+/** Sign out: first drops this device's push subscription (so the next person to sign in here isn't sent your alerts), then posts to /logout, after 3 seconds at most. A plain form post where push doesn't exist or before hydration: the server drops the subscription with the session anyway. */
 export function SignOutForm({ children, className }: { children: React.ReactNode; className?: string }) {
   return (
     <form
@@ -108,10 +107,10 @@ export function SignOutForm({ children, className }: { children: React.ReactNode
       action="/logout"
       className={className}
       onSubmit={async (e) => {
+        if (!pushSupported()) return
         const form = e.currentTarget
-        if (!pushSupported() || !(await currentSubscription().catch(() => null))) return
-        e.preventDefault()
-        await disablePush()
+        e.preventDefault() // before any wait: after one, the browser has already sent the form
+        await Promise.race([disablePush(), new Promise((r) => setTimeout(r, 3000))])
         form.submit()
       }}
     >

@@ -22,6 +22,7 @@ import {
   weekdayLabels,
 } from "@/lib/calendar"
 import { DATA_COLORS } from "@/lib/bands"
+import { isStaleAction, offerReload } from "@/lib/action"
 import { loadCalendarMonth } from "@/server/actions/calendar"
 import type { CalendarDayVM } from "@/server/queries/types"
 import { useShellCalendar } from "./ShellStatus"
@@ -56,8 +57,13 @@ export function CalendarPanel(props: CalendarPanelProps) {
     loadCalendarMonth(month)
       .then((vm) => setMonths((m) => ({ ...m, [month]: new Map(vm.days.map((x) => [x.day, x])) })))
       // Days stay grey and selectable; the next open retries.
-      .catch(() => requested.current.delete(month))
+      .catch((e) => {
+        requested.current.delete(month)
+        if (isStaleAction(e)) offerReload()
+      })
   }, [])
+  // Each open asks again, so new scores show; the months already here stay on screen meanwhile.
+  const closed = React.useCallback(() => requested.current.clear(), [])
 
   return (
     <DialogPrimitive.Portal>
@@ -82,7 +88,7 @@ export function CalendarPanel(props: CalendarPanelProps) {
           "duration-200 ease-standard data-open:animate-in data-open:slide-in-from-top data-closed:animate-out data-closed:slide-out-to-top"
         )}
       >
-        <MonthPanel {...props} months={months} load={load} />
+        <MonthPanel {...props} months={months} load={load} closed={closed} />
       </DialogPrimitive.Content>
     </DialogPrimitive.Portal>
   )
@@ -95,7 +101,8 @@ function MonthPanel({
   weekStartsOn = WEEK_STARTS_ON,
   months,
   load,
-}: CalendarPanelProps & { months: Months; load: (month: string) => void }) {
+  closed,
+}: CalendarPanelProps & { months: Months; load: (month: string) => void; closed: () => void }) {
   const { today, firstDay } = useShellCalendar()
   const grid = React.useRef<HTMLDivElement>(null)
   // Null until the user moves: the panel opens on the selected day's month. This unmounts with
@@ -108,6 +115,7 @@ function MonthPanel({
   const weekdays = weekdayLabels(weekStartsOn)
 
   React.useEffect(() => load(month), [load, month])
+  React.useEffect(() => closed, [closed])
   React.useEffect(() => {
     if (focus) grid.current?.querySelector<HTMLButtonElement>(`[data-day="${focus}"]`)?.focus()
   }, [focus, month])

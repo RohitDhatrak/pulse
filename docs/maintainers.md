@@ -23,6 +23,16 @@ The maintainer (repository admin) is on the ruleset's bypass list with **Always*
 directly as well as merge their own pull requests without a second reviewer. Everyone else goes through a PR
 with green CI and a code owner review.
 
+## Merging another copy's database changes
+
+A fork and its original can both add migrations. drizzle only runs a migration dated **after** the last one applied, so one
+that arrives in a merge with an earlier date would be skipped. Pulse checks this when it starts and stops with the names of
+the migrations it missed. When you merge:
+
+1. Keep your own `drizzle/` as it is, and take the other side's changes to `src/server/db/schema.ts`.
+2. Run `pnpm db:generate`: it writes the difference as one new migration, dated today.
+3. If one of theirs also changed data (`UPDATE`, `INSERT`), copy those statements into the new file.
+
 ## One-time repository settings
 
 ### Ruleset for main

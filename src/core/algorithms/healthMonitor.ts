@@ -72,8 +72,8 @@ export interface HealthMonitorResult {
 }
 
 /** The illness flag: raised, or a logged illness that the numbers agree with. */
-export const illnessRaised = (i: Pick<IllnessResult, "level" | "score" | "signalCount">) =>
-  i.level === "raised" || (i.level === "alreadyUnwell" && i.score >= raiseThreshold && i.signalCount >= minCorroboratingSignals);
+export const illnessRaised = (i: Pick<IllnessResult, "level" | "score" | "signalCount"> & { baselineTrusted?: boolean }) =>
+  i.level === "raised" || (i.level === "alreadyUnwell" && i.baselineTrusted !== false && i.score >= raiseThreshold && i.signalCount >= minCorroboratingSignals);
 
 const vitals: [VitalKey, (d: HealthMonitorDay) => number | null | undefined, MetricCfg][] = [
   ["restingHr", (d) => d.rhr, restingHRCfg],

@@ -20,8 +20,12 @@ export default async function setup(project: TestProject) {
   const dir = path.resolve("node_modules/.cache/pulse-test");
   const file = path.join(dir, `seed-${hash.digest("hex").slice(0, 16)}.tar.gz`);
   if (!fs.existsSync(file)) {
-    fs.rmSync(dir, { recursive: true, force: true }); // older builds
     fs.mkdirSync(dir, { recursive: true });
+    // Old builds only: a test run on other code (another checkout, an edit since) may still be using its own.
+    for (const f of fs.readdirSync(dir)) {
+      const old = path.join(dir, f);
+      if (Date.now() - (fs.statSync(old, { throwIfNoEntry: false })?.mtimeMs ?? Infinity) > 86_400_000) fs.rmSync(old, { force: true });
+    }
     const { buildSeeded, snapshotOf } = await import("./src/server/testing");
     const tmp = `${file}.${process.pid}.tmp`;
     try {

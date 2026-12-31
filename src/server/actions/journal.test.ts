@@ -6,7 +6,7 @@ import { DEFAULT_JOURNAL_TAGS, ensureDefaultTags, MAX_TAGS } from "../journalTag
 import { needsRecompute } from "../pipeline";
 import { saveProfile } from "../profile";
 import { addUser, freshDb, USER } from "../testing";
-import { addCustomTag, loadCheckIn, reorderBehaviours, saveJournalEntry, setBehaviourHidden } from "./journal";
+import { addCustomTag, deleteBehaviour, loadCheckIn, renameBehaviour, reorderBehaviours, saveJournalEntry, setBehaviourHidden } from "./journal";
 
 const h = vi.hoisted(() => ({ db: undefined as unknown, revalidate: vi.fn(), requestSync: vi.fn(), user: null as unknown }));
 vi.mock("../worker", () => ({ requestSync: h.requestSync }));
@@ -200,6 +200,42 @@ describe("addCustomTag", () => {
     await reorderBehaviours({ tags: ["late_workout", "cold_plunge"] });
     await addCustomTag({ label: "Nap" });
     expect(await order(eq(journalTags.isDefault, false))).toEqual(["late_workout", "cold_plunge", "nap"]);
+  });
+});
+
+describe("your own behaviours", () => {
+  it("accepts any script, and a name with accents keeps its letters", async () => {
+    expect(await addCustomTag({ label: "ठंडा पानी" })).toEqual({ ok: true, data: { tag: "ठंडा_पानी" } });
+    expect(await addCustomTag({ label: "Café" })).toEqual({ ok: true, data: { tag: "café" } });
+    expect(await addCustomTag({ label: "CAFÉ" })).toMatchObject({ ok: false });
+  });
+
+  it("rename keeps the key and answers, frees the old name, and refuses defaults and taken names", async () => {
+    await addCustomTag({ label: "Ice bath" });
+    await saveJournalEntry({ day: "2026-10-01", tag: "ice_bath", value: true });
+    expect(await renameBehaviour({ tag: "ice_bath", label: "Cold dip" })).toEqual({ ok: true, data: undefined });
+    expect((await allTags()).find((t) => t.tag === "ice_bath")?.label).toBe("Cold dip");
+    expect(await entries()).toEqual([{ day: "2026-10-01", tag: "ice_bath", value: 1 }]);
+    expect(await addCustomTag({ label: "Ice bath" })).toEqual({ ok: true, data: { tag: "ice_bath_2" } });
+    expect(await renameBehaviour({ tag: "ice_bath", label: "alcohol" })).toMatchObject({ ok: false });
+    expect(await renameBehaviour({ tag: "alcohol", label: "Wine" })).toEqual({ ok: false, error: "Unknown tag: alcohol" });
+  });
+
+  it("delete takes its answers and recomputes; defaults and other users' behaviours are safe", async () => {
+    await addCustomTag({ label: "Doomed" });
+    for (const day of ["2026-09-29", "2026-10-01"]) await saveJournalEntry({ day, tag: "doomed", value: true });
+    await saveJournalEntry({ day: "2026-10-01", tag: "alcohol", value: true });
+    await db.insert(journalTags).values({ userId: other, tag: "doomed", label: "Doomed" });
+    await db.insert(journalEntries).values({ userId: other, day: "2026-10-01", tag: "doomed", value: 1 });
+    await db.delete(intradayDirty);
+    h.requestSync.mockClear();
+    expect(await deleteBehaviour({ tag: "doomed" })).toEqual({ ok: true, data: undefined });
+    expect((await allTags()).some((t) => t.tag === "doomed")).toBe(false);
+    expect(await entries()).toEqual([{ day: "2026-10-01", tag: "alcohol", value: 1 }]);
+    expect(await needsRecompute(db, USER)).toBe(true);
+    expect(h.requestSync).toHaveBeenCalledWith({ userId: USER, force: true });
+    expect(await db.select().from(journalEntries).where(eq(journalEntries.userId, other))).toHaveLength(1);
+    expect(await deleteBehaviour({ tag: "alcohol" })).toEqual({ ok: false, error: "Unknown tag: alcohol" });
   });
 });
 

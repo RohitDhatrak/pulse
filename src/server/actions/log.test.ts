@@ -62,6 +62,12 @@ describe("logEntry", () => {
     ]);
   });
 
+  it("refuses a date or time that doesn't exist", async () => {
+    for (const at of ["2026-02-31T08:00", "2026-13-01T08:00", "2026-10-01T99:99", "2026-10-01T24:00"])
+      expect(await logEntry({ kind: "weight", kg: 70, fatPct: null, at }), at).toEqual({ ok: false, error: "Choose a time" });
+    expect(await rows()).toEqual([]);
+  });
+
   it("refuses cycle logging and cycle symptoms on a male profile, allows them on a female one", async () => {
     const period = { kind: "period", start: "2026-09-29", end: "2026-10-01", flow: "LIGHT" } as const;
     expect(await logEntry(period)).toEqual({ ok: false, error: "Not available for this profile" });

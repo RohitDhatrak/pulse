@@ -55,6 +55,7 @@ export default async function StrainPage({ searchParams }: PageProps<"/strain">)
           value={s.value}
           reason={s.reason}
           target={t ? [t.low, t.high] : null}
+          targetCeiling={!!t?.easy}
           extraTags={vm.soFar && s.value !== null ? ["so_far"] : undefined}
         />
       }
@@ -66,6 +67,7 @@ export default async function StrainPage({ searchParams }: PageProps<"/strain">)
               <KeyStatRow key={k.key} variant="row" {...statProps(k, { d, today })} />
             ))}
           </div>
+          {vm.stepsMissing && s.value !== null && <p className={LEGEND}>Google has no minute-by-minute steps for part of this day, so brisk walking may be missing from Strain.</p>}
           {vm.isToday ? (
             <p className={LEGEND}>So far today, with your 30-day average</p>
           ) : (

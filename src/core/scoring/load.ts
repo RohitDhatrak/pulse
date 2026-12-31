@@ -50,6 +50,9 @@ export function strainPointsAbove(todayLoad: number | null, session: number | nu
   return Math.max(0, loadToStrain(todayLoad) - loadToStrain(session));
 }
 
+/** A light user's stand-in session (version 48), TRIMP: half an hour in zone 1. Strain Target builds on it. */
+export const starterSession = 30;
+
 export const hardOrLateConfig = {
   /** Day Strain points beyond your typical session that make a day hard (version 23; *tunable*). */
   hardWorkoutStrainPoints: 2,
@@ -62,7 +65,7 @@ export const hardOrLateConfig = {
 /**
  * Whether yesterday's training explains a strained night (the illness signal's `hardOrLateWorkout`, version 23).
  * Hard: at least `hardWorkoutStrainPoints` Day Strain points above your typical session (`priorLoads`: the days
- * before). Late: a logged workout of `lateWorkoutMinMin`+ minutes ending within `lateWorkoutHours` of `bedtime`.
+ * before), which is at least the starter session (version 74): for someone who rarely walks, one brisk walk counted as hard. Late: a logged workout of `lateWorkoutMinMin`+ minutes ending within `lateWorkoutHours` of `bedtime`.
  * Meant to be narrow, since it dampens the illness signal: an ordinary training day should not count. The late rule
  * has no intensity condition, so it fires after every evening session of 30+ minutes (docs/algorithms/health-monitor.md).
  */
@@ -74,7 +77,8 @@ export function hardOrLateWorkout(a: {
   bedtime: number | null;
 }): boolean {
   const c = hardOrLateConfig;
-  if (strainPointsAbove(a.load, typicalSession(a.priorLoads)) >= c.hardWorkoutStrainPoints) return true;
+  const session = typicalSession(a.priorLoads);
+  if (strainPointsAbove(a.load, session == null ? null : Math.max(session, starterSession)) >= c.hardWorkoutStrainPoints) return true;
   if (a.bedtime == null) return false;
   return a.workouts.some(
     (w) => w.end - w.start >= c.lateWorkoutMinMin * 60 && w.end <= a.bedtime! && a.bedtime! - w.end <= c.lateWorkoutHours * 3600,

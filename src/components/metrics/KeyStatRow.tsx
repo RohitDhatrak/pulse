@@ -64,9 +64,11 @@ const LOADING: Computed = { valueText: "", loading: true }
 function compute(p: KeyStatRowProps, value: number | null, meta?: MetricMeta, reason?: ReasonCode): Computed {
   if (value === null) return { valueText: MISSING, reason: reasonCopy(reason, meta?.nightsLeft).short }
   const avg = p.average ?? null
-  const t = avg !== null && p.direction !== "none" && !p.soFar ? deltaTone(p.direction, value, avg, p.sd) : undefined
+  // Two numbers that read the same get no arrow ("71 vs. 71"), whatever hides behind the rounding.
+  const same = avg !== null && formatValue(p.format, value) === formatValue(p.format, avg)
+  const t = avg !== null && !same && p.direction !== "none" && !p.soFar ? deltaTone(p.direction, value, avg, p.sd) : undefined
   const diff = avg !== null && !p.soFar ? value - avg : null
-  const diffText = diff === null || formatValue(p.format, Math.abs(diff)) === formatValue(p.format, 0) ? undefined : `${diff > 0 ? "+" : "\u2212"}${formatValue(p.format, Math.abs(diff))}`
+  const diffText = diff === null || same || formatValue(p.format, Math.abs(diff)) === formatValue(p.format, 0) ? undefined : `${diff > 0 ? "+" : "\u2212"}${formatValue(p.format, Math.abs(diff))}`
   return { valueText: formatValue(p.format, value), avgText: avg !== null ? formatValue(p.format, avg) : undefined, diffText, dir: t?.dir, tone: t?.tone, meta }
 }
 

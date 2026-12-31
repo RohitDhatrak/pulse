@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react"
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react"
 import { describe, expect, it, vi } from "vitest"
 import type { SettingsVM } from "@/server/queries/types"
 import { SettingsView } from "./SettingsView"
@@ -6,7 +6,8 @@ import { SettingsView } from "./SettingsView"
 // The Disconnect button's server action touches the database; the view only needs its shape.
 vi.mock("./actions", () => ({ disconnectGoogle: vi.fn() }))
 vi.mock("@/server/actions/profile", () => ({ saveProfileAction: vi.fn() }))
-vi.mock("@/server/actions/avatar", () => ({ uploadAvatar: vi.fn(), removeAvatar: vi.fn() }))
+const removeAvatar = vi.hoisted(() => vi.fn(async () => ({ ok: true, data: undefined })))
+vi.mock("@/server/actions/avatar", () => ({ uploadAvatar: vi.fn(), removeAvatar }))
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }), usePathname: () => "/settings", useSearchParams: () => new URLSearchParams() }))
 
 const NOW = Date.parse("2026-10-02T10:00:00Z")
@@ -88,5 +89,28 @@ describe("Settings view", () => {
     const out = screen.getByRole("button", { name: "Sign out" })
     expect(out.closest("form")).toHaveAttribute("action", "/logout")
     expect(out.closest("form")).toHaveAttribute("method", "post")
+  })
+
+  it("Switch Google account is named for what it does", () => {
+    render(<SettingsView vm={base} now={NOW} account={account} />)
+    expect(within(source()).getByRole("button", { name: "Switch Google account" })).toBeInTheDocument()
+    expect(screen.getAllByRole("button", { name: "Change password" })).toHaveLength(1)
+  })
+
+  it("only an uploaded photo can be removed", async () => {
+    const { unmount } = render(<SettingsView vm={base} now={NOW} account={account} />)
+    expect(screen.queryByRole("button", { name: "Remove photo" })).toBeNull()
+    unmount()
+    render(<SettingsView vm={base} now={NOW} account={{ ...account, avatar: "/avatar?v=1", customPhoto: true }} />)
+    fireEvent.click(screen.getByRole("button", { name: "Remove photo" }))
+    await waitFor(() => expect(removeAvatar).toHaveBeenCalledOnce())
+  })
+
+  it("Google's height is shown as Google's and never filled in as the user's own", async () => {
+    render(<SettingsView vm={{ ...base, profile: { ...base.profile, heightCm: 178, heightFromGoogle: true } }} now={NOW} account={account} />)
+    expect(screen.getByText(/178\s?cm, from Google/)).toBeInTheDocument()
+    fireEvent.click(screen.getByRole("button", { name: "Edit profile" }))
+    expect(await screen.findByLabelText(/^Height/)).toHaveValue(null)
+    expect(screen.getByText("In cm. Leave blank to use Google’s 178 cm.")).toBeInTheDocument()
   })
 })

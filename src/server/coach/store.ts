@@ -1,6 +1,6 @@
 // The coach's stored state: who may use it (admin panel), each user's provider, key and consent, and their chats.
 // Every per-user read and write filters on user_id. The API key is encrypted (crypto.ts) and never leaves the server.
-import { and, desc, eq, lt, or } from "drizzle-orm";
+import { and, desc, eq, lt, or, sql } from "drizzle-orm";
 import type { LanguageModel, UIMessage } from "ai";
 import { isOwnerEmail } from "../admin";
 import { getConfig } from "../config";
@@ -156,10 +156,17 @@ export function groupChats(chats: ChatRow[], now: number, timeZone: string): Cha
   return out;
 }
 
-export async function loadChat(db: Db, userId: number, id: string): Promise<UIMessage[] | null> {
-  const [r] = await db.select({ messages: coachChats.messages }).from(coachChats).where(and(eq(coachChats.userId, userId), eq(coachChats.id, id)));
-  return r ? (r.messages as UIMessage[]) : null;
+/** A chat as it was read: its messages, and their fingerprint, so a save can tell whether they changed meanwhile. */
+export type OpenChat = { messages: UIMessage[]; version: string };
+const CHAT = { messages: coachChats.messages, version: sql<string>`md5(${coachChats.messages}::text)` };
+const chatIs = (userId: number, id: string) => and(eq(coachChats.userId, userId), eq(coachChats.id, id));
+
+export async function openChat(db: Db, userId: number, id: string): Promise<OpenChat | null> {
+  const [r] = await db.select(CHAT).from(coachChats).where(chatIs(userId, id));
+  return r ? { messages: r.messages as UIMessage[], version: r.version } : null;
 }
+
+export const loadChat = async (db: Db, userId: number, id: string): Promise<UIMessage[] | null> => (await openChat(db, userId, id))?.messages ?? null;
 
 /** The first thing the user asked, cut to 60 characters. */
 export function titleOf(messages: UIMessage[]): string {
@@ -168,13 +175,31 @@ export function titleOf(messages: UIMessage[]): string {
   return (text.length > 60 ? `${text.slice(0, 59)}…` : text) || "New chat";
 }
 
-export async function saveChat(db: Db, userId: number, id: string, messages: UIMessage[]): Promise<void> {
+/**
+ * Saves a finished turn. `opened` is the chat as this turn read it (null: a new chat), `added` how many messages at the
+ * end are the turn's own, or 0 for an edit or a new answer, which replace saved ones. An answer takes a while, so the
+ * chat may have changed since: deleted, it stays deleted; continued in another tab, a new turn goes after what that tab
+ * saved, and an edit of the older version is not saved over it.
+ */
+export async function saveChat(db: Db, userId: number, id: string, messages: UIMessage[], opened: OpenChat | null = null, added = 0): Promise<void> {
   const at = now();
-  await db
-    .insert(coachChats)
-    .values({ userId, id, title: titleOf(messages), messages, createdAt: at, updatedAt: at })
+  await db.transaction(async (tx) => {
+    if (!opened) {
+      const made = await tx
+        .insert(coachChats)
+        .values({ userId, id, title: titleOf(messages), messages, createdAt: at, updatedAt: at })
+        .onConflictDoNothing()
+        .returning({ id: coachChats.id });
+      if (made.length) return;
+    }
+    const [current] = await tx.select(CHAT).from(coachChats).where(chatIs(userId, id)).for("update");
+    if (!current) return;
+    const same = current.version === opened?.version;
+    if (!same && !added) return;
+    const all = same ? messages : [...(current.messages as UIMessage[]), ...messages.slice(-added)];
     // The title follows the first question, so editing it renames the chat.
-    .onConflictDoUpdate({ target: [coachChats.userId, coachChats.id], set: { title: titleOf(messages), messages, updatedAt: at } });
+    await tx.update(coachChats).set({ title: titleOf(all), messages: all, updatedAt: at }).where(chatIs(userId, id));
+  });
 }
 
 export async function deleteChat(db: Db, userId: number, id: string): Promise<void> {

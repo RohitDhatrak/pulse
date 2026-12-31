@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import type { Db } from "../db";
 import { ctxFor, dayAt, seeded } from "../testing";
-import { dayStartOf, daySpans, loadDays, ms } from "./common";
+import { dayStartOf, daySpans, distanceOf, loadDays, ms } from "./common";
 import { getStress } from "./health";
 import { hrChart } from "./strain";
 
@@ -46,4 +46,10 @@ describe("daySpans", () => {
     const hr = (await hrChart(ctx, rows.get(day), day, false, start, start + 86_400)).value;
     expect(hr?.spans.every((s) => s.kind === "workout")).toBe(true);
   });
+});
+
+it("a walk slower than 20 min/km has no pace", () => {
+  const walk = (min: number) => distanceOf({ id: "w", day: "2026-10-01", name: null, calories: null, type: "WALKING", startTs: 0, endTs: min * 60, distanceM: 1000 });
+  expect(walk(12).paceS).toBe(720);
+  expect(walk(86)).toEqual({ distanceKm: 1, paceS: null });
 });

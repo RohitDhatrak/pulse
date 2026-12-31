@@ -2,7 +2,7 @@ import { NextRequest } from "next/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { parseConfig, type Config } from "@/server/config";
 import type { Db } from "@/server/db";
-import { exercises, journalEntries, oauthTokens } from "@/server/db/schema";
+import { exercises, journalEntries, oauthTokens, syncState } from "@/server/db/schema";
 import { createState } from "@/server/sources/google/oauth";
 import { addUser, freshDb, USER } from "@/server/testing";
 import { GET } from "./route";
@@ -115,6 +115,29 @@ describe("GET /oauth/callback", () => {
     expect(await db.select().from(exercises)).toMatchObject([{ userId: other }]);
     expect(await db.select().from(journalEntries)).toHaveLength(1);
     expect(await row()).toMatchObject({ googleEmail: "other@gmail.com", googlePicture: "https://lh3.googleusercontent.com/a/me" });
+  });
+
+  it("Disconnect, then another account: the first one's data and sync marks go; the same account keeps them", async () => {
+    await call({ state: state(), code: "c" });
+    await db.insert(exercises).values({ userId: USER, id: "x", day: "2026-09-01", startTs: 1, endTs: 2, type: "WALKING", source: "google" });
+    await db.insert(syncState).values({ userId: USER, type: "sleep", syncedThrough: 5 });
+    await db.delete(oauthTokens); // what Disconnect does
+    await call({ state: state(), code: "c" });
+    expect(await db.select().from(exercises)).toHaveLength(1);
+    await db.delete(oauthTokens);
+    tokenResponse = granted("other@gmail.com");
+    await call({ state: state(), code: "c" });
+    expect(await db.select().from(exercises)).toEqual([]);
+    expect(await db.select().from(syncState)).toEqual([]);
+  });
+
+  it("another account without a refresh token goes through consent, and the old grant and data stay", async () => {
+    await call({ state: state(), code: "c" });
+    const before = await tokens();
+    tokenResponse = () => new Response(JSON.stringify({ access_token: "at-OTHER", expires_in: 3600, id_token: idToken("other@gmail.com") }));
+    const res = await call({ state: state(), code: "c" });
+    expect(res.headers.get("location")).toBe("https://pulse.example.com/oauth/start?switch=1");
+    expect(await tokens()).toEqual(before);
   });
 
   it("a token error lands on Settings with its code, never logging Google's detail", async () => {

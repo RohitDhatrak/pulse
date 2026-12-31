@@ -3,7 +3,7 @@
 import * as React from "react"
 import { History, LoaderCircle, RotateCcw } from "lucide-react"
 import { toast } from "sonner"
-import { saveCoachTextAction } from "@/server/actions/admin"
+import { resetCoachTextAction, saveCoachTextAction } from "@/server/actions/admin"
 import type { TextVersion } from "@/server/coach/texts"
 import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
@@ -35,6 +35,14 @@ export function TextEditor({ field, versions, now, rows = 3, mono, hint }: { fie
         setValue(text)
         setHistory(false)
         toast.success(done)
+      }
+    })
+  const reset = () =>
+    start(async () => {
+      if (await run(resetCoachTextAction(field.key))) {
+        setValue(field.def)
+        setHistory(false)
+        toast.success("Back to the default.")
       }
     })
   const id = `text-${field.key.replace(/\W/g, "-")}`
@@ -77,7 +85,7 @@ export function TextEditor({ field, versions, now, rows = 3, mono, hint }: { fie
         </span>
         <span className="ml-auto flex items-center gap-1.5">
           {!isDefault && !dirty && (
-            <Button type="button" variant="ghost" disabled={pending} onClick={() => save(field.def, "Back to the default.")} className="h-9 gap-1.5 rounded-lg px-3 text-[13px] font-medium text-muted-foreground hover:text-foreground pointer-coarse:h-10">
+            <Button type="button" variant="ghost" disabled={pending} onClick={reset} className="h-9 gap-1.5 rounded-lg px-3 text-[13px] font-medium text-muted-foreground hover:text-foreground pointer-coarse:h-10">
               <RotateCcw aria-hidden className="size-3.5" />
               Reset to default
             </Button>
@@ -111,13 +119,13 @@ export function TextEditor({ field, versions, now, rows = 3, mono, hint }: { fie
                     {v.by && ` · ${v.by}`}
                     {i === 0 && " · in use"}
                   </span>
-                  {i > 0 && v.body !== field.current && (
-                    <Button type="button" variant="secondary" disabled={pending} onClick={() => save(v.body, "Version restored.")} className="h-8 rounded-lg px-3 text-[13px] font-medium pointer-coarse:h-10">
+                  {i > 0 && (v.body || field.def) !== field.current && (
+                    <Button type="button" variant="secondary" disabled={pending} onClick={() => (v.body ? save(v.body, "Version restored.") : reset())} className="h-8 rounded-lg px-3 text-[13px] font-medium pointer-coarse:h-10">
                       Restore
                     </Button>
                   )}
                 </div>
-                <p className={cn("max-h-48 overflow-y-auto text-[13px] leading-5 whitespace-pre-wrap text-foreground-secondary", mono && "font-mono")}>{v.body}</p>
+                <p className={cn("max-h-48 overflow-y-auto text-[13px] leading-5 whitespace-pre-wrap text-foreground-secondary", mono && "font-mono")}>{v.body || "Reset to Pulse’s default."}</p>
               </li>
             ))}
           </ol>

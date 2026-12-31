@@ -4,15 +4,19 @@
 #   scripts/deploy.sh                      # origin/main with compose.yaml
 #   COMPOSE_FILE=my-compose.yaml scripts/deploy.sh
 #   scripts/deploy.sh --branch some-branch --force
+#   scripts/deploy.sh --no-backup          # only when you have just backed up the database yourself
 #
 # Steps: check the checkout and Docker, fetch and reset to origin/<branch>, build the image (Docker's layer cache keeps
 # unchanged layers), dump Postgres, keep the running image as pulse:previous, recreate the containers, wait for the
 # app's HEALTHCHECK, and roll back to pulse:previous when it never turns healthy (restore the dump by hand if a
-# migration ran). Then remove the dangling images the rebuild left behind.
+# migration ran: docs/setup.md, Backups). Then remove the dangling images the rebuild left behind.
+#
+# Dumps go to backups/, readable by you only, for 14 days at most. Set BACKUP_PASSPHRASE in .env to encrypt them.
 set -euo pipefail
 
 BRANCH=main
 FORCE=0
+BACKUP=1
 COMPOSE_FILE=${COMPOSE_FILE:-compose.yaml}
 IMAGE=pulse:latest
 CONTAINER=pulse
@@ -22,7 +26,8 @@ while [ $# -gt 0 ]; do
   case $1 in
     --branch) BRANCH=$2; shift 2 ;;
     --force) FORCE=1; shift ;;
-    -h|--help) sed -n '2,10p' "$0"; exit 0 ;;
+    --no-backup) BACKUP=0; shift ;;
+    -h|--help) sed -n '2,14p' "$0"; exit 0 ;;
     *) echo "unknown option: $1" >&2; exit 2 ;;
   esac
 done
@@ -49,9 +54,13 @@ ok "compose $COMPOSE_FILE, docker $(docker version -f '{{.Server.Version}}')"
 step "Fetching origin/$BRANCH"
 git fetch --quiet origin "$BRANCH"
 OLD=$(git rev-parse HEAD)
+# The commit that last turned healthy, written at the end. The checkout alone says nothing about what is running: after a
+# failed build or a rollback it is already at the new commit.
+DEPLOYED_FILE=$(git rev-parse --git-dir)/pulse-deployed
+DEPLOYED=$(cat "$DEPLOYED_FILE" 2>/dev/null || true)
 NEW=$(git rev-parse "origin/$BRANCH")
 RUNNING=$(docker inspect -f '{{.State.Health.Status}}' "$CONTAINER" 2>/dev/null || echo missing)
-if [ "$OLD" = "$NEW" ] && [ "$RUNNING" = healthy ] && [ "$FORCE" = 0 ]; then
+if [ "$OLD" = "$NEW" ] && [ "$DEPLOYED" = "$NEW" ] && [ "$RUNNING" = healthy ] && [ "$FORCE" = 0 ]; then
   ok "already on $(git log -1 --format='%h %s') and healthy; nothing to do (--force to rebuild)"
   exit 0
 fi
@@ -61,18 +70,42 @@ git reset --quiet --hard "origin/$BRANCH"
 ok "now at $(git log -1 --format='%h %s')"
 
 step "Backing up Postgres"
-# Migrations run at boot; a dump first means a bad migration can be undone. Kept: the last 10.
-if docker inspect pulse-db >/dev/null 2>&1; then
+# Migrations run at boot; a dump first means a bad migration can be undone. Kept: the last 10, for 14 days at most.
+# Where the data is: the address the app's container uses, else the one compose would give it.
+DB_URL=$(docker inspect -f '{{range .Config.Env}}{{println .}}{{end}}' "$CONTAINER" 2>/dev/null | sed -n 's/^DATABASE_URL=//p' || true)
+[ -n "$DB_URL" ] || DB_URL=$(compose config 2>/dev/null | sed -n "s/^ *DATABASE_URL: *//p" | head -1 | sed "s/^[\"']//; s/[\"']$//" || true)
+case "$DB_URL" in
+  ''|*@db:*|*@db/*|*@pulse-db:*|*@pulse-db/*) DB=compose ;;
+  *) DB=external ;;
+esac
+dump() {
+  if [ "$DB" = compose ]; then docker exec pulse-db pg_dump -U pulse -Fc pulse
+  # Through the environment, so the password is in no process list.
+  else DATABASE_URL=$DB_URL docker run --rm -e DATABASE_URL postgres:18-alpine sh -c 'exec pg_dump -Fc "$DATABASE_URL"'; fi
+}
+BACKUP_PASSPHRASE=${BACKUP_PASSPHRASE:-$(sed -n 's/^BACKUP_PASSPHRASE=//p' .env | tail -1 | sed "s/^[\"']//; s/[\"']$//")}
+export BACKUP_PASSPHRASE
+seal() { if [ -n "$BACKUP_PASSPHRASE" ]; then openssl enc -aes-256-cbc -pbkdf2 -iter 600000 -salt -pass env:BACKUP_PASSPHRASE; else cat; fi; }
+if [ "$BACKUP" = 0 ]; then
+  ok "skipped (--no-backup)"
+elif [ "$DB" = external ] || docker inspect pulse-db >/dev/null 2>&1; then
   mkdir -p backups
+  # Every user's health data and Google tokens: for this account only, older dumps included.
+  chmod 700 backups
+  find backups -type f -name 'pre-deploy-*' -exec chmod 600 {} +
   f="backups/pre-deploy-$(date +%Y%m%d-%H%M%S).dump"
+  [ -z "$BACKUP_PASSPHRASE" ] || f="$f.enc"
   # Under a temporary name until it is whole: a broken dump must never count as one of the 10, or let a migration run.
-  if ! docker exec pulse-db pg_dump -U pulse -Fc pulse > "$f.tmp"; then
+  if ! (umask 077; dump | seal > "$f.tmp"); then
     rm -f "$f.tmp"
-    die "backup failed; nothing was built or restarted (fix it, then run again with --force)"
+    die "backup failed; nothing was built or restarted (fix it, then run again)"
   fi
   mv "$f.tmp" "$f"
   ok "saved $f ($(du -h "$f" | cut -f1))"
-  ls -1t backups/pre-deploy-*.dump 2>/dev/null | tail -n +11 | xargs -r rm -f
+  [ -n "$BACKUP_PASSPHRASE" ] || ok "not encrypted: set BACKUP_PASSPHRASE in .env to encrypt backups"
+  # shellcheck disable=SC2012 # our own names: no spaces or newlines
+  ls -1t backups/pre-deploy-*.dump backups/pre-deploy-*.dump.enc 2>/dev/null | tail -n +11 | xargs -r rm -f || true
+  find backups -type f -name 'pre-deploy-*' -mtime +13 -delete
 else
   ok "no pulse-db container yet; nothing to back up"
 fi
@@ -110,6 +143,7 @@ if ! wait_healthy; then
   fi
   die "container is not healthy"
 fi
+git rev-parse HEAD > "$DEPLOYED_FILE"
 ok "healthy"
 
 step "Cleaning up"

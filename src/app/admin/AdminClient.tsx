@@ -7,13 +7,14 @@ import { revokeInviteAction, setCoachAllowedAction, setCoachModeAction, setSignu
 import type { ActionResult } from "@/server/actions/journal"
 import type { SignupMode } from "@/server/admin"
 import type { CoachMode } from "@/server/coach/store"
+import { failed } from "@/lib/action"
 import { cn } from "@/lib/utils"
 import { Switch } from "@/components/ui/switch"
 import { BTN } from "./ui"
 
 /** Runs an action and toasts its error; a dropped connection is an error too, never a thrown error screen. */
 export const run = async <T,>(p: Promise<ActionResult<T>>): Promise<{ data: T } | null> => {
-  const r = await p.catch((): ActionResult<T> => ({ ok: false, error: "Couldn’t reach Pulse. Try again." }))
+  const r = await p.catch(failed("Couldn’t reach Pulse. Try again."))
   if (r.ok) return r
   toast.error(r.error)
   return null

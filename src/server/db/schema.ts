@@ -32,6 +32,8 @@ export const user = pgTable("user", {
   role: text("role", { enum: ["user", "admin"] }).default("user").notNull(),
   /** Pulse's own column: an admin picked this account for the coach (admin panel, Coach = chosen accounts). */
   coachAllowed: boolean("coach_allowed").default(false).notNull(),
+  /** Pulse's own column: the Google account the synced data came from. Kept on Disconnect, so a later connect can tell a switch. */
+  syncedGoogleEmail: text("synced_google_email"),
 });
 
 export const session = pgTable(
@@ -584,6 +586,8 @@ export const pushSubscriptions = pgTable(
     endpoint: text("endpoint").notNull(),
     p256dh: text("p256dh").notNull(),
     auth: text("auth").notNull(),
+    /** The sign-in it was turned on in: signing out, a password reset or an expired session drops it with the session. */
+    sessionId: integer("session_id").references(() => session.id, { onDelete: "cascade" }),
     createdAt: ts("created_at").notNull(),
     lastRecoveryDay: day("last_recovery_day"),
     lastSyncAlertDay: day("last_sync_alert_day"),

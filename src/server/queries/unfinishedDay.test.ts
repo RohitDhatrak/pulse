@@ -5,8 +5,10 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { trendProps } from "@/app/(app)/_lib/view";
 import type { Db } from "../db";
 import { sql } from "../db";
-import { dailyMetrics } from "../db/schema";
-import { copyDb, ctxFor, dayAt, seeded, USER } from "../testing";
+import { dailyMetrics, reports } from "../db/schema";
+import { isoWeek } from "@/core/algorithms/reports";
+import { recompute } from "../pipeline";
+import { copyDb, ctxFor, dayAt, OPTS, seeded, USER } from "../testing";
 import { type DayRow, loadDays, loadSeries, none, ok, toStrain } from "./common";
 import { getHealthHub, getMonitor, getStress } from "./health";
 import { getHome } from "./home";
@@ -109,5 +111,60 @@ describe("screens that contradicted each other", () => {
     expect((await getHome(TODAY, ctx)).keyStats.find((k) => k.key === "rhr")!.metric).toMatchObject({ value: null, reason: "no_data" });
     const vital = (await getMonitor(TODAY, ctx)).vitals.find((v) => v.key === "restingHr")!;
     expect(vital.metric.value).toBeNull();
+  });
+});
+
+describe("rounds 2 and 3 of the app audit", () => {
+  it("a day without data is a gap in the workout minutes, not 0, and so is today", async () => {
+    const w = (await getStrain(TODAY, ctxFor(db))).workouts;
+    const at = (i: number) => w.points.find((p) => p.day === dayAt(i))!.value;
+    expect(at(179)).toBeNull();
+    expect(at(144)).toBe(0); // worn, no workout
+    expect(w.points.some((p) => p.value !== null && p.value > 0)).toBe(true);
+    const bare = await copyDb(db);
+    await bare.delete(dailyMetrics).where(and(eq(dailyMetrics.userId, USER), eq(dailyMetrics.day, dayAt(144))));
+    await bare.execute(sql`update daily_scores set strain = null where user_id = ${USER} and day = ${dayAt(144)}`);
+    expect((await getStrain(TODAY, ctxFor(bare))).workouts.points.find((p) => p.day === dayAt(144))!.value).toBeNull();
+  });
+
+  it("a week whose last day is today is still in progress on Reports, and Home does not call it finished", async () => {
+    // The seeded today moved to the Sunday that ends the week of dayAt(174).
+    const sunday = ctxFor(db, Date.parse(`${dayAt(174)}T14:00:00+05:30`) / 1000);
+    const period = isoWeek(dayAt(174));
+    expect((await getReport(period, sunday))!.partial).toBe(true);
+    expect((await getHome(dayAt(174), sunday)).weeklyTeaser?.period).not.toBe(period);
+    expect((await getReport(period, ctxFor(db)))!.partial).toBe(false);
+  });
+
+  it("a past day on Home links to its own week's report, or to none", async () => {
+    const ctx = ctxFor(db);
+    expect((await getHome(dayAt(100), ctx)).weeklyTeaser!.period).toBe(isoWeek(dayAt(100)));
+    expect((await getHome(dayAt(178), ctx)).weeklyTeaser).toBeNull(); // this week, still going
+  });
+
+  it("the Stress trend leaves today out", async () => {
+    const pts = (await getStress(TODAY, ctxFor(db))).trend.points;
+    expect(pts.at(-1)).toMatchObject({ day: TODAY, value: null });
+    expect(pts.at(-2)!.value).not.toBeNull();
+  });
+
+  it("a report's hours of sleep leave naps out, like every other screen", async () => {
+    const day = dayAt(160);
+    const nap = await copyDb(db);
+    const hours = async (d: Db) => (await d.select({ data: reports.data }).from(reports).where(and(eq(reports.userId, USER), eq(reports.period, isoWeek(day)))))[0].data as { averages: { sleepHours: number } };
+    await nap.execute(sql`insert into sleep_sessions (id, user_id, day, start_ts, end_ts, is_main, processed, asleep_min, source)
+      select 'nap-test', user_id, day, end_ts + 14400, end_ts + 21600, false, true, 110, source from sleep_sessions where user_id = ${USER} and day = ${day} and is_main`);
+    await recompute(nap, OPTS);
+    const row = (await loadDays(ctxFor(nap), day, day)).get(day)!;
+    expect(row.sleep!.naps.length).toBeGreaterThan(0);
+    expect((await hours(nap)).averages.sleepHours).toBeCloseTo((await hours(db)).averages.sleepHours, 9);
+  });
+
+  it("on an illness day Home never says ready for strain, and its dial marks a ceiling", async () => {
+    const day = dayAt(125);
+    const vm = await getHome(day, ctxFor(db, Date.parse(`${day}T14:00:00+05:30`) / 1000));
+    expect(vm.dials.strainCeiling).toBe(true);
+    expect(vm.insights.map((i) => i.title)).toContain("Recovered, but rest comes first");
+    expect((await getHome(dayAt(100), ctxFor(db))).dials.strainCeiling).toBeUndefined();
   });
 });

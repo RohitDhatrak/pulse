@@ -1587,6 +1587,32 @@ const GOLDEN: Record<number, Record<string, string>> = {
     "intraday_series.stress": "e912545ff24786c6",
     "reports": "c916f4ed1dfb2d7f"
   },
+  // 74: Strain Target (hold, illness days) and the reports' sleep hours. The rest moved only through the demo's new day without
+  // minute steps (index 144), and strain through its version key.
+  74: {
+    "daily_scores.scoring_version": "bb10c1e8560ecca3",
+    "daily_scores.strain": "5523457e09310096",
+    "daily_scores.activities": "1d74b4631e1c2595",
+    "daily_scores.session_rhr_bpm": "2f808b51bd7a0bc8",
+    "daily_scores.recovery": "b68d73798e6815b1",
+    "daily_scores.sleep": "4d8517f6bdeb3e49",
+    "daily_scores.training_load": "1e0d2025ba3c5038",
+    "daily_scores.strain_target": "7df6169b77cf862b",
+    "daily_scores.sleep_planner": "8206ae2dab68ff1b",
+    "daily_scores.energy_bank": "747774b094de8f70",
+    "daily_scores.stress": "667d6127ea59f8b0",
+    "daily_scores.health_monitor": "41cafe1769a092a4",
+    "daily_scores.healthspan": "271314298e7918d8",
+    "daily_scores.fitness": "25d0e3cd10e4e971",
+    "daily_scores.journal_impact": "2947aec7a9797d09",
+    "intraday_series.energy_bank": "79da3baa7adc22cc",
+    "intraday_series.hr": "5ca83bb68dad9033",
+    "intraday_series.load": "741b8ed6115f0272",
+    "intraday_series.steps": "c81cbf57959eb895",
+    "intraday_series.still_hr": "e4f3282d96a8f5d2",
+    "intraday_series.stress": "809b2dca2b9ae30b",
+    "reports": "6e9d9b1364fc7224",
+  },
 };
 
 // Numbers are rounded to 10 significant digits first, so a last-ulp difference in Math between Node

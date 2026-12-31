@@ -31,7 +31,7 @@ export interface SignalReading {
 
 export type IllnessInputs = Partial<Record<IllnessSignalKey, SignalReading | null>>;
 
-/** Same-day confounders. `baselineTrusted: false` keeps the engine silent. */
+/** Same-day confounders. `baselineTrusted: false` keeps the engine silent, except about a logged illness. */
 export interface IllnessContext {
   alcohol?: boolean;
   stress?: boolean;
@@ -83,10 +83,12 @@ export function evaluate(
     copy,
   });
 
-  if (!(context.baselineTrusted ?? true)) return result(score, "quiet", "Still learning your baseline - keeping an eye out.");
+  const trusted = context.baselineTrusted ?? true;
+  // A logged illness needs no baseline (version 74): it was ignored for about the first 2.5 weeks.
+  if (!trusted && !context.alreadyUnwell) return result(score, "quiet", "Still learning your baseline - keeping an eye out.");
 
   if (context.alreadyUnwell) {
-    const agreeing = score >= mildThreshold && signalCount >= 1;
+    const agreeing = trusted && score >= mildThreshold && signalCount >= 1;
     const copy = agreeing
       ? `Rest up - you logged feeling unwell, and your numbers agree. ${disclaimerTail}`
       : `Rest up - you logged feeling unwell. Take it easy today. ${disclaimerTail}`;

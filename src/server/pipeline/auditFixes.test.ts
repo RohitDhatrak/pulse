@@ -6,6 +6,7 @@ import { getMetricDetail } from "../queries/metric";
 import { getStrain } from "../queries/strain";
 import { readSamples } from "../samples";
 import { copyDb, ctxFor, dayAt, OPTS, seeded, TZ, USER } from "../testing";
+import { SCENARIO } from "../sources/seed/scenario";
 import { addDays, localMidnight } from "../time";
 import { type EnergyBankRow, recompute, type Stage1Day, type StrainTargetRow, type StressRow } from ".";
 
@@ -89,6 +90,15 @@ describe("Strain Target on a day with an illness signal (67)", () => {
     expect(vm.target.value).toMatchObject({ easy: "illness" });
     expect(vm.coach).toContain("Rest today");
   });
+
+  it("counts from the first scored week, before the illness baselines are ready (74)", async () => {
+    const day = [...before.keys()].find((d) => before.get(d)!.strain_target.reason === null)!;
+    expect(day < dayAt(14)).toBe(true);
+    const { s } = await changed((db) =>
+      db.execute(sql`insert into journal_entries (user_id, day, tag, value) values (${USER}, ${addDays(day, -1)}, 'illness', 1) on conflict (user_id, day, tag) do update set value = 1`),
+    );
+    expect(s.get(day)!.strain_target).toMatchObject({ easy: "illness" });
+  });
 });
 
 it("Stress is provisional for its first 28 counted days (69)", () => {
@@ -133,7 +143,7 @@ describe("no minute steps and no daily total either (71)", () => {
   it("a night whose sleep hasn't synced yet is not mistaken for one", async () => {
     // 05:00 today: heart rate all night, no step yet and no sleep session.
     const early = await scores(await seeded([Date.parse("2026-10-02T05:00:00+05:30") / 1000]));
-    expect([...early.values()].some((r) => r.stress?.stepsMissing)).toBe(false);
+    expect([...early.values()].filter((r) => r.stress?.stepsMissing).map((r) => r.day)).toEqual([dayAt(SCENARIO.stepsGap.day)]); // the demo's own
   });
 });
 
