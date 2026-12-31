@@ -11,6 +11,11 @@
 // Since SCORING_VERSION 55: Pace's 30-day window with no daily VO2max is calibrated like the 6 months, not raw runs.
 // Since SCORING_VERSION 68: strength is measured from none, what a typical adult does, so it only ever earns years.
 // Since SCORING_VERSION 56: the pipeline gives strength minutes from the logs on every day, worn or not.
+// Since SCORING_VERSION 76: zones 1–3 follow Garcia 2023, so no moderate activity adds 3.2 years, not 7.9.
+// Since SCORING_VERSION 77 (docs/algorithms/healthspan.md § Why version 77): steps and zone time count half each (only the
+// larger penalty used to count, so cardio could earn nothing); zones 4–5 count double towards the 150 minutes; body fat is an
+// input; Pulse Age stops at 18; sleep is scored night by night with naps; steps and short sleep keep costing below 3,553 steps
+// and 5 h; impossible readings are left out; and a steady trend no longer counts as your usual variation in Pace.
 import { isoEpochDay } from "../scoring/baselines";
 import { piecewiseLinear, referenceVo2max, vo2maxAtPercentileExtended, type Knots, type Sex } from "./fitnessLevel";
 
@@ -21,7 +26,7 @@ export const STRENGTH_TYPES = /STRENGTH|WEIGHT|CROSSFIT|CALISTHENICS/;
 export interface HealthspanDay {
   /** yyyy-MM-dd */
   day: string;
-  /** Main-sleep asleep hours. */
+  /** Asleep hours: the main sleep plus the naps before it (version 77; main sleep only before). */
   sleepHours?: number | null;
   /** Trailing 7-day SRI on [−100, 100], from sleepRegularityIndex. */
   sri?: number | null;
@@ -31,6 +36,7 @@ export interface HealthspanDay {
   zone45Min?: number | null;
   /** Strength-workout minutes from the logs; 0 on a day without one (version 56: whatever the wear), null if unknown. */
   strengthMin?: number | null;
+  /** The whole day's steps; null when the band was off for part of the day, so they may be incomplete (version 77). */
   steps?: number | null;
   /** `run-vo2-max`, mL/kg/min. */
   vo2maxRun?: number | null;
@@ -61,6 +67,8 @@ const leanCurve = (ref: number): Knots => [
   [ref - 2.9, -leanSlope * 2.9],
   [ref + 2.9, leanSlope * 2.9],
 ];
+/** Sedlmeier 2021, the same model: fat mass index 13.0 vs 7.3 kg/m² → HR 1.56. */
+const FMI_REFERENCE = 7.3;
 /** SRI: Windred's Q1 → Q2 slope continued below the Q1 median down to 50 (version 19; it was flat below 65.1). */
 const sriBelowQ1 = (Math.log(0.8) / (75.62 - 65.1)) * (50 - 65.1);
 
@@ -74,31 +82,36 @@ export const curves = {
   vo2max: lnHr([[10, 1], [80, 0.87 ** (70 / 3.5)]]),
   // bpm. Zhang 2016 CMAJ: RR 1.09 per 10 bpm, linear from 45 bpm.
   restingHr: lnHr([[45, 1], [105, 1.09 ** 6]]),
-  // Steps/day. Paluch 2022 Lancet Public Health: quartile medians, HR vs Q1.
-  steps: lnHr([[3553, 1], [5801, 0.6], [7842, 0.55], [10901, 0.47]]),
+  // Steps/day. Paluch 2022 Lancet Public Health: quartile medians, HR vs Q1. Below Q1's median since version 77: Jayedi
+  // 2022's 0.88 per 1,000 steps, down to 2,000 (500 and 3,500 steps used to score the same).
+  steps: lnHr([[2000, 0.88 ** -1.553], [3553, 1], [5801, 0.6], [7842, 0.55], [10901, 0.47]]),
   // Hours. Cappuccio 2010 Sleep: short RR 1.12 at 5 h vs 7–8 h. No long-sleep penalty since version 19: the long-sleep
   // association is widely read as reverse causation, and the study's self-reported hours run longer than wearable
-  // time asleep.
-  sleepHours: lnHr([[5, 1.12], [7, 1], [8, 1]]),
+  // time asleep. Below 5 h since version 77: Yin 2017's 1.06 per hour lost, down to 3 h (it was flat, and 1.06² is 1.12).
+  sleepHours: lnHr([[3, 1.12 * 1.06 ** 2], [5, 1.12], [7, 1], [8, 1]]),
   // SRI. Windred 2024 Sleep, Tables 1–2 (full model): quintile medians, HR vs Q1; Q1–Q2 slope continued down to 50.
   sri: [[50, sriBelowQ1], ...lnHr([[65.1, 1], [75.62, 0.8], [80.99, 0.75], [85.22, 0.72], [89.8, 0.7]])] as Knots,
-  // Min/week. Ekelund 2019 BMJ, Suppl. Table 5: MVPA spline in min/day (× 7 here), HR vs ~0 min/day.
-  zone13: lnHr(
-    [[0, 1], [2, 0.89], [4, 0.79], [6, 0.7], [8, 0.62], [10, 0.56], [12, 0.5], [14, 0.46], [16, 0.43], [18, 0.41], [20, 0.4], [22, 0.4], [24, 0.39]]
-      .map(([perDay, hr]): [number, number] => [perDay * 7, hr]),
-  ),
+  // Moderate-equivalent min/week: zones 1–3 plus twice zones 4–5 (version 77). Garcia 2023 BJSM, Table 1: all-cause
+  // mortality at 4.375, 8.75 and 17.5 mMET-hours/week, where 8.75 is 150 min of moderate activity. Since version 76:
+  // Ekelund 2019's spline read 0.40 at 150 min.
+  zone13: lnHr([[0, 1], [75, 0.77], [150, 0.69], [300, 0.66]]),
   // Min/week. Lee 2022 Circulation, vigorous adjusted for moderate: 75–149 → 0.81, 150–299 → 2–4 % lower,
-  // ≥ 300 no further benefit; at category midpoints (approximation).
+  // ≥ 300 no further benefit; at category midpoints (approximation). On top of the minutes counted in zone13: at the same
+  // total activity, mostly vigorous still goes with 17 % lower mortality (Wang 2021 JAMA Intern Med).
   zone45: lnHr([[0, 1], [112, 0.81], [225, 0.81 * 0.97]]),
   // Min/week. Momma 2022 BJSM: nadir RR 0.83 at 40 min/week. Flat above since version 19: the J-shaped upturn is
   // "unclear" to its authors, and it scored 140+ min/week like no strength at all.
   strength: lnHr([[0, 1], [40, 0.83]]),
   // Fat-free mass index, kg/m²: per sex (see `curveFor`); this is the men's.
   leanMass: leanCurve(18.9),
+  // Fat mass index, kg/m² (version 77). Sedlmeier 2021 over its published span; J-shaped, so no credit below the reference.
+  fatMass: lnHr([[FMI_REFERENCE, 1], [13, 1.56]]),
 } satisfies Record<string, Knots>;
 
 export type HealthspanInput = keyof typeof curves;
 
+/** The inputs from a weighing with body fat. */
+const BODY = ["leanMass", "fatMass"] as const satisfies readonly HealthspanInput[];
 /** The activity inputs: scored on rolling 7-day windows. */
 const ACTIVITY = ["zone13", "zone45", "strength", "steps"] as const satisfies readonly HealthspanInput[];
 type ActivityInput = (typeof ACTIVITY)[number];
@@ -113,8 +126,29 @@ export const healthspanConfig = {
   /** Plausible lean mass index (kg/m²) and body fat (%); anything else is a wrong unit and left out (version 75). */
   ffmiRange: [8, 35] as const,
   bodyFatRange: [3, 70] as const,
+  /** Readings outside these are errors, not bodies, and count as no data (version 77; a VO2max of 0 added 5 years). */
+  plausible: {
+    sleepHours: [0, 20],
+    sri: [-100, 100],
+    zone13Min: [0, 1440],
+    zone45Min: [0, 1440],
+    strengthMin: [0, 1440],
+    steps: [0, 100_000],
+    vo2maxRun: [10, 95],
+    vo2maxDaily: [10, 95],
+    restingHr: [25, 130],
+  } as const,
   /** Shrink on Σ ln HR for correlated inputs (*tunable*; noop VitalityEngine.kt uses 0.75). */
   overlapShrink: 0.75,
+  /**
+   * Steps and zone time measure the same activity, and predict mortality equally well (Hamaya 2024 JAMA Intern Med), so each
+   * counts half (version 77). Counting only the larger penalty scored 0 and 149 minutes of cycling a week alike.
+   */
+  activityShare: 0.5,
+  /** Minutes in zones 4–5 count this many times towards the weekly 150 (WHO: 75 vigorous = 150 moderate; version 77). */
+  vigorousFactor: 2,
+  /** Pulse Age stops here, or at your own age if you are younger (version 77; a fit 18-year-old read 3.8). */
+  minPulseAge: 18,
   /** Gompertz mortality-rate doubling time, years (Finch et al. 1990: about 8). */
   doublingYears: 8,
   /** Pulse Age = age ± at most this (*tunable*). */
@@ -146,13 +180,21 @@ export const healthspanConfig = {
    */
   paceShrinkDays: 60,
   /**
+   * The last 30 days' lean and fat mass count n / (n + this) for n weighings, the 6 months the rest (version 77): one reading
+   * of a home scale moved Pace by 0.2 overnight.
+   */
+  paceWeighingPrior: 3,
+  /**
    * Pace counts only the change beyond this many times your own usual variation (version 62, *tunable*): how far your
    * 30-day age gap wandered over the earlier months. Without it, unchanged habits read outside 0.9–1.1 in 68 % of
    * resampled histories; 1.2 sat on the 15 % aimed for, 1.6 hid new habits.
    */
   paceNoiseK: 1.3,
-  /** Usual variation, in years, before your own is known, and how many earlier windows it counts as (*tunable*). */
-  paceNoiseYears: 1,
+  /**
+   * Usual variation, in years, before your own is known, and how many earlier windows it counts as (*tunable*). Half of
+   * version 62's 1 since version 77, as steps and zone time, most of the variation, count half each.
+   */
+  paceNoiseYears: 0.5,
   paceNoisePrior: 12,
   /** Earlier 30-day windows are read this many days apart. */
   paceNoiseStepDays: 7,
@@ -182,7 +224,7 @@ export const healthspanConfig = {
     restingHr: { male: 60, female: 64 },
     sleepHours: 7.5,
     sri: 81.0,
-    /** WHO's 150 min of moderate activity, counted from 40 % of reserve (version 59; was 100, from 50 %). */
+    /** WHO's 150 min of moderate activity or its equivalent, from 40 % of reserve (version 59; was 100, from 50 %). */
     zone13: 150,
     zone45: 15,
     /**
@@ -192,6 +234,8 @@ export const healthspanConfig = {
      */
     strength: 0,
     leanMass: { male: 18.9, female: 15.4 },
+    /** The study's own reference, for both sexes: about 28 % body fat for a man and 32 % for a woman of reference lean mass. */
+    fatMass: FMI_REFERENCE,
   },
   /** A typical person, used only for a missing input (sources in the doc). Zones and strength are the reference. */
   typical: {
@@ -228,6 +272,7 @@ export function referenceProfile(age: number, sex: Sex): Record<HealthspanInput,
     zone45: r.zone45,
     strength: r.strength,
     leanMass: r.leanMass[sex],
+    fatMass: r.fatMass,
   };
 }
 
@@ -238,27 +283,29 @@ export function typicalProfile(age: number, sex: Sex): Record<HealthspanInput, n
   return {
     vo2max: vo2maxAtPercentileExtended(age, sex, t.vo2maxPercentile),
     restingHr: t.restingHr[sex],
-    steps: t.steps,
+    steps: Math.min(t.steps, ref.steps), // never better than the reference (version 77; from 65, no steps took 0.3 years off)
     sleepHours: t.sleepHours,
     sri: t.sri,
     zone13: ref.zone13,
     zone45: ref.zone45,
     strength: ref.strength,
     leanMass: ref.leanMass, // Schutz 2002's median is the reference already
+    fatMass: ref.fatMass,
   };
 }
 
 export interface HealthspanContribution {
   key: HealthspanInput;
-  /** The window's value, in the curve's units (weekly minutes for zones and strength, FFMI for lean mass). */
+  /**
+   * The window's value, in the curve's units: weekly minutes for zones and strength (zone13: moderate-equivalent, so zones
+   * 4–5 are in it twice), FFMI for lean mass, FMI for fat mass.
+   */
   value: number;
   reference: number;
   /** Signed years added to Pulse Age (shrunk; they sum to the unclamped Δage). */
   years: number;
   /** No data in the window: `value` is the typical profile's. */
   estimated?: true;
-  /** Steps or zones 1–3 whose penalty is not counted, because the other one, the larger, already counts it. */
-  overlapped?: true;
   /** Strength with no workout logged in the 6 months: unknown, so 0 years (version 19). Days before the first logged
    * workout are left out once there is one. */
   unlogged?: true;
@@ -268,7 +315,7 @@ export interface HealthspanContribution {
 
 export interface HealthspanResult {
   pulseAge: number;
-  /** Pulse Age − age, clamped to ±clampYears. */
+  /** Pulse Age − age, clamped to ±clampYears and so that Pulse Age is at least minPulseAge. */
   deltaYears: number;
   paceOfAging: number;
   /** For the 6-month window. */
@@ -290,8 +337,10 @@ export interface HealthspanResult {
   strengthLogs: number;
 }
 
-/** One window's terms: the displayed value and the ln HR against the reference, before weights. */
-/** `days`: the activity days behind an activity term (for Pace's 30-day gate and shrinkage). */
+/**
+ * One window's terms: the displayed value and the ln HR against the reference, before weights. `days`: the activity days or
+ * weighings behind it (for Pace's 30-day gate and shrinkage).
+ */
 type Term = { value: number; lnHazard: number; unlogged?: true; days?: number };
 export type Terms = Partial<Record<HealthspanInput, Term>>;
 
@@ -333,17 +382,23 @@ function windowTerms(days: (HealthspanDay & { e: number })[], from: number, to: 
   if (value != null) t.vo2max = { value, lnHazard: at("vo2max", value) * v.weight };
 
   plain("restingHr", mean(days.map((d) => d.restingHr)));
-  plain("sleepHours", mean(days.map((d) => d.sleepHours)));
+  // Sleep night by night (version 77): on the mean, 5 and 9 h in turn read as a perfect 7.
+  const nights = days.map((d) => d.sleepHours).filter((x): x is number => x != null);
+  if (nights.length) t.sleepHours = { value: mean(nights)!, lnHazard: mean(nights.map((h) => at("sleepHours", h)))! };
   plain("sri", mean(days.map((d) => d.sri)));
   const h2 = ctx.heightCm ? (ctx.heightCm / 100) ** 2 : null;
   if (h2 != null) {
     // A height in metres or a body fat of 0.2 is a wrong unit, not a body: left out (version 75; it moved Pulse Age by 1.5 years).
-    const lean = (d: HealthspanDay) => {
+    const body = (d: HealthspanDay) => {
       if (d.weightKg == null || d.bodyFatPct == null || d.bodyFatPct < cfg.bodyFatRange[0] || d.bodyFatPct > cfg.bodyFatRange[1]) return null;
       const ffmi = (d.weightKg * (1 - d.bodyFatPct / 100)) / h2;
-      return ffmi >= cfg.ffmiRange[0] && ffmi <= cfg.ffmiRange[1] ? ffmi : null;
+      return ffmi >= cfg.ffmiRange[0] && ffmi <= cfg.ffmiRange[1] ? { ffmi, fmi: d.weightKg / h2 - ffmi } : null;
     };
-    plain("leanMass", mean(days.map(lean)));
+    const bodies = days.map(body);
+    plain("leanMass", mean(bodies.map((b) => b?.ffmi)));
+    plain("fatMass", mean(bodies.map((b) => b?.fmi)));
+    const weighings = bodies.filter((b) => b != null).length;
+    for (const key of BODY) if (t[key]) t[key].days = weighings;
   }
 
   // Activity: the curve per trailing 7-day window, averaged. Applying it to the 6-month mean hid a decline for months
@@ -353,7 +408,7 @@ function windowTerms(days: (HealthspanDay & { e: number })[], from: number, to: 
     const byDay = new Map<number, number>();
     for (const d of days) {
       const v = d[field];
-      if (v != null && Number.isFinite(v)) byDay.set(d.e, v);
+      if (v != null) byDay.set(d.e, key === "zone13" ? v + cfg.vigorousFactor * (d.zone45Min ?? 0) : v);
     }
     if (!byDay.size) continue;
     if (key === "strength") {
@@ -396,7 +451,7 @@ function windowTerms(days: (HealthspanDay & { e: number })[], from: number, to: 
 /**
  * Pace's 30-day activity terms (version 28): under `paceMinActivityDays` days an input keeps its 6-month term (or is
  * left out of both windows if it has none); from there it is shrunk toward the 6-month term, fully worn counting in
- * full. Other inputs pass through.
+ * full. Lean and fat mass are blended by the number of weighings (version 77). Other inputs pass through.
  */
 export function paceActivity(long: Terms, short: Terms): Terms {
   const cfg = healthspanConfig;
@@ -414,6 +469,12 @@ export function paceActivity(long: Terms, short: Terms): Terms {
     const k = cfg.paceShrinkDays;
     const w = Math.min(1, s.days / (s.days + k) / (cfg.paceWindowDays / (cfg.paceWindowDays + k)));
     out[key] = { ...s, lnHazard: l.lnHazard + w * (s.lnHazard - l.lnHazard) };
+  }
+  for (const key of BODY) {
+    const s = short[key];
+    const l = long[key];
+    if (!s || !l || s.days == null) continue;
+    out[key] = { ...s, lnHazard: l.lnHazard + (s.days / (s.days + cfg.paceWeighingPrior)) * (s.lnHazard - l.lnHazard) };
   }
   return out;
 }
@@ -435,14 +496,17 @@ type Ctx = {
   strengthLogs: number;
 };
 
+/** Steps and zone time count half each: together they are one measure of how active you are (version 77). */
+const shareOf = (key: HealthspanInput) => (key === "steps" || key === "zone13" ? healthspanConfig.activityShare : 1);
+
 /**
  * Unclamped Δage and its per-input years, or null below minTerms measured inputs. A missing input counts as the
- * typical profile; steps and zones 1–3 count once (the larger penalty).
+ * typical profile. Lean and fat mass come from one weighing, so they are one input for minTerms.
  */
 function deltaAge(t: Terms, ctx: Ctx) {
   const cfg = healthspanConfig;
   const all = Object.keys(curves) as HealthspanInput[];
-  if (all.filter((k) => t[k] != null).length < cfg.minTerms) return null;
+  if (all.filter((k) => k !== "fatMass" && t[k] != null).length < cfg.minTerms) return null;
   const toYears = cfg.overlapShrink / (Math.LN2 / cfg.doublingYears);
   const contributions = all.map((key): HealthspanContribution => {
     const term = t[key];
@@ -451,7 +515,7 @@ function deltaAge(t: Terms, ctx: Ctx) {
         key,
         value: term.value,
         reference: ctx.ref[key],
-        years: term.lnHazard * toYears,
+        years: term.lnHazard * shareOf(key) * toYears,
         ...(term.unlogged && { unlogged: true as const }),
         ...(key === "strength" && !term.unlogged && { strengthLogs: ctx.strengthLogs }),
       };
@@ -459,20 +523,31 @@ function deltaAge(t: Terms, ctx: Ctx) {
     // A typical VO2max stands in for the person's unknown true value, so it counts at full weight.
     const x = key === "steps" ? Math.min(ctx.typical[key], ctx.stepsCap) : ctx.typical[key];
     const lnHazard = piecewiseLinear(ctx.curve(key), x) - piecewiseLinear(ctx.curve(key), ctx.ref[key]);
-    return { key, value: ctx.typical[key], reference: ctx.ref[key], years: lnHazard * toYears, estimated: true };
+    return { key, value: ctx.typical[key], reference: ctx.ref[key], years: lnHazard * shareOf(key) * toYears, estimated: true };
   });
-  // Steps and zones 1–3 both measure how active you are: when both are penalties, only the larger counts.
-  const steps = contributions.find((c) => c.key === "steps")!;
-  const zones = contributions.find((c) => c.key === "zone13")!;
-  if (steps.years > 0 && zones.years > 0) {
-    const smaller = steps.years < zones.years ? steps : zones;
-    smaller.years = 0;
-    smaller.overlapped = true;
-  }
   return { years: contributions.reduce((a, c) => a + c.years, 0), contributions };
 }
 
+/** Sum of squared distances from the points' own straight-line trend; 0 with fewer than three. */
+function trendResidual(p: { x: number; y: number }[]): number {
+  if (p.length < 3) return 0;
+  const mx = mean(p.map((q) => q.x))!;
+  const my = mean(p.map((q) => q.y))!;
+  const slope = p.reduce((a, q) => a + (q.x - mx) * (q.y - my), 0) / p.reduce((a, q) => a + (q.x - mx) ** 2, 0);
+  return p.reduce((a, q) => a + (q.y - my - slope * (q.x - mx)) ** 2, 0);
+}
+
 const clamp = (x: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, x));
+
+/** The day with every impossible or non-finite reading left out (version 77). */
+function plausibleDay(d: HealthspanDay): HealthspanDay {
+  const out = { ...d };
+  for (const [k, [lo, hi]] of Object.entries(healthspanConfig.plausible) as [keyof typeof healthspanConfig.plausible, readonly [number, number]][]) {
+    const v = out[k];
+    if (v != null && !(v >= lo && v <= hi)) out[k] = null;
+  }
+  return out;
+}
 
 const hasInput = (d: HealthspanDay) => Object.entries(d).some(([k, v]) => k !== "day" && v != null);
 
@@ -486,7 +561,7 @@ export function healthspan(days: HealthspanDay[], profile: HealthspanProfile, as
   if (today == null) return null;
   const dated = days.flatMap((d) => {
     const e = isoEpochDay(d.day);
-    return e != null && e <= today ? [{ ...d, e }] : [];
+    return e != null && e <= today ? [{ ...plausibleDay(d), e }] : [];
   });
   const sixFrom = today - cfg.ageWindowDays + 1;
   const thirtyFrom = today - cfg.paceWindowDays + 1;
@@ -495,7 +570,7 @@ export function healthspan(days: HealthspanDay[], profile: HealthspanProfile, as
   const activityDays = six.filter((d) => d.zone13Min != null).length;
   if (activityDays < cfg.minActivityDays) return null;
 
-  const runReadings = six.map((d) => d.vo2maxRun).filter((x): x is number => x != null && Number.isFinite(x));
+  const runReadings = six.map((d) => d.vo2maxRun).filter((x): x is number => x != null);
   const n = runReadings.length;
   const share = n / (n + cfg.vo2maxRunPrior);
   const runMean = n ? runReadings.reduce((x, y) => x + y, 0) / n : null;
@@ -527,22 +602,23 @@ export function healthspan(days: HealthspanDay[], profile: HealthspanProfile, as
 
   // The person's usual variation (version 62): the spread of the 30-day age gap over windows ending each earlier week,
   // none overlapping the current 30 days. Overlapping neighbours aren't independent, so few of them count for little.
-  const past: number[] = [];
+  // Since version 77 the spread is around their straight-line trend: months of steady improvement used to count as your usual
+  // variation, and so hid themselves.
+  const past: { x: number; y: number }[] = [];
   for (let end = thirtyFrom - 1; end - cfg.paceWindowDays + 1 >= sixFrom; end -= cfg.paceNoiseStepDays) {
     const from = end - cfg.paceWindowDays + 1;
     const w = six.filter((d) => d.e >= from && d.e <= end);
     if (w.filter((d) => d.zone13Min != null).length < cfg.paceMinActivityDays) continue;
     const y = deltaAge({ ...long, ...paceActivity(long, windowTerms(w, from, end, ctx)) }, ctx);
-    if (y) past.push(y.years);
+    if (y) past.push({ x: end, y: y.years });
   }
-  const m = past.reduce((x, y) => x + y, 0) / (past.length || 1);
-  const ss = past.reduce((x, y) => x + (y - m) ** 2, 0);
-  const usual = Math.sqrt((ss + cfg.paceNoisePrior * cfg.paceNoiseYears ** 2) / (Math.max(0, past.length - 1) + cfg.paceNoisePrior));
+  const usual = Math.sqrt((trendResidual(past) + cfg.paceNoisePrior * cfg.paceNoiseYears ** 2) / (Math.max(0, past.length - 2) + cfg.paceNoisePrior));
   const change = b.years - a.years;
   const beyond = Math.sign(change) * Math.max(0, Math.abs(change) - cfg.paceNoiseK * usual);
 
   const daily = daily6 != null;
-  const deltaYears = clamp(a.years, -cfg.clampYears, cfg.clampYears);
+  const floor = Math.min(cfg.minPulseAge, profile.age);
+  const deltaYears = Math.max(floor - profile.age, clamp(a.years, -cfg.clampYears, cfg.clampYears));
   const withData = six.filter(hasInput);
   const first = Math.min(...dated.filter(hasInput).map((d) => d.e));
   return {

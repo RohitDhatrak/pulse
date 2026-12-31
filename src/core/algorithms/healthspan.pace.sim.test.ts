@@ -73,17 +73,19 @@ describe("steady habits: a sparsely worn month doesn't swing Pace (version 27: 3
   });
 });
 
+// These people change mostly their activity, which is worth fewer years since versions 76 (zones 1–3 follow Garcia 2023) and 77
+// (steps and zone time count half each). Until version 75 every Pace was over 1.5, and over 1.15 for half as active.
 describe("real changes still show", () => {
   it.each([
-    ["fully worn", () => true],
-    ["weekends off", (i: number) => i % 7 < 5],
-    ["15 alternate days worn", (i: number) => i % 2 === 0],
-  ] as const)("becoming sedentary, %s: every Pace over 1.5", (_, worn) => {
-    expect(Math.min(...paces(ACTIVE, SEDENTARY, worn, 4000))).toBeGreaterThan(1.5);
+    ["fully worn", 1.5, () => true],
+    ["weekends off", 1.4, (i: number) => i % 7 < 5],
+    ["15 alternate days worn", 1.2, (i: number) => i % 2 === 0],
+  ] as const)("becoming sedentary, %s: every Pace over %d", (_, least, worn) => {
+    expect(Math.min(...paces(ACTIVE, SEDENTARY, worn, 4000))).toBeGreaterThan(least);
   });
 
-  it("half as active, fully worn: every Pace over 1.15 (1.3 before version 62); sedentary to active: every Pace under 0.5", () => {
-    expect(Math.min(...paces(ACTIVE, HALF, () => true, 5000))).toBeGreaterThan(1.15);
+  it("half as active, fully worn: every Pace over 1; sedentary to active: every Pace under 0.5", () => {
+    expect(Math.min(...paces(ACTIVE, HALF, () => true, 5000))).toBeGreaterThan(1);
     expect(Math.max(...paces(SEDENTARY, ACTIVE, () => true, 6000))).toBeLessThan(0.5);
   });
 });
@@ -139,7 +141,7 @@ describe("unchanged but irregular habits: Pace stays near 1.0 (version 61: 44–
     expect(med(start)).toBeLessThan(0.85);
     expect(start.filter((x) => x < 0.9).length / start.length).toBeGreaterThan(0.75);
     const stop = run(REGULAR, 4, (d, i) => (i >= 170 ? { ...d, zone13Min: 2, zone45Min: 0, steps: Math.min(d.steps!, 4500) } : d));
-    expect(Math.min(...stop)).toBeGreaterThan(1.5);
+    expect(Math.min(...stop)).toBeGreaterThan(1.4); // over 1.5 until version 75
   });
 });
 

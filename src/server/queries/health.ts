@@ -145,8 +145,8 @@ const HS_META: Record<string, Omit<HealthspanContributor, "metric" | "target" | 
     unit: "h",
     domain: [4, 10],
     higherIsBetter: true,
-    explanation: "Short sleep is linked to higher mortality. Risk is lowest from seven hours a night; longer sleep is not penalised here.",
-    source: "Cappuccio 2010",
+    explanation: "Short sleep is linked to higher mortality. Risk is lowest from seven hours; longer sleep is not penalised here. Each night is scored on its own, naps included, so a long night doesn't make up for a short one.",
+    source: "Cappuccio 2010, Yin 2017",
   },
   sri: {
     group: "sleep",
@@ -159,12 +159,12 @@ const HS_META: Record<string, Omit<HealthspanContributor, "metric" | "target" | 
   },
   zone13: {
     group: "strain",
-    label: "Heart rate zones 1-3",
+    label: "Heart rate zones 1-5",
     unit: "min",
     domain: [0, 300],
     higherIsBetter: true,
-    explanation: "Moderate activity is linked to steeply lower mortality, with most of the benefit in the first 150 minutes a week.",
-    source: "Ekelund 2019",
+    explanation: "Your weekly time in all zones, with minutes in zones 4-5 counted double. Mortality is about 31% lower at 150 minutes a week than at none, with little more beyond that. This and your steps measure the same activity, so each counts half.",
+    source: "Garcia 2023",
   },
   zone45: {
     group: "strain",
@@ -172,7 +172,7 @@ const HS_META: Record<string, Omit<HealthspanContributor, "metric" | "target" | 
     unit: "min",
     domain: [0, 150],
     higherIsBetter: true,
-    explanation: "Vigorous activity adds benefit on top of moderate activity. Most of it comes by about 75 to 150 minutes a week, with a little more up to about 225.",
+    explanation: "Vigorous activity adds benefit on top of your total activity. Most of it comes by about 75 to 150 minutes a week, with a little more up to about 225.",
     source: "Lee 2022",
   },
   strength: {
@@ -190,8 +190,8 @@ const HS_META: Record<string, Omit<HealthspanContributor, "metric" | "target" | 
     unit: "steps",
     domain: [0, 15000],
     higherIsBetter: true,
-    explanation: "More daily steps go with lower mortality, levelling off around 8,000 to 10,000 steps a day.",
-    source: "Paluch 2022",
+    explanation: "More daily steps go with lower mortality, levelling off around 8,000 to 10,000 steps a day. Steps and time in heart rate zones measure the same activity, so each counts half.",
+    source: "Paluch 2022, Jayedi 2022",
   },
   vo2max: {
     group: "fitness",
@@ -221,12 +221,21 @@ const HS_META: Record<string, Omit<HealthspanContributor, "metric" | "target" | 
     explanation: "More fat-free mass for your height is linked to lower mortality, independent of body fat.",
     source: "Sedlmeier 2021",
   },
+  fatMass: {
+    group: "fitness",
+    label: "Body fat",
+    unit: "%",
+    domain: [5, 50],
+    higherIsBetter: false,
+    explanation: "High body fat for your height is linked to higher mortality, whatever your lean mass. The target is an upper limit: being below it neither adds years nor takes them off.",
+    source: "Sedlmeier 2021",
+  },
 };
 /** Under this many logged strength workouts the term counts less than 75 % (n / (n + 8), version 29): say so. */
 const STRENGTH_FULL_LOGS = 24;
 /** Minutes a week with the lowest risk (Momma 2022): the strength row's target. */
 const STRENGTH_TARGET = 40;
-const HS_ORDER = ["sleepHours", "sri", "zone13", "zone45", "strength", "steps", "vo2max", "restingHr", "leanMass"];
+const HS_ORDER = ["sleepHours", "sri", "zone13", "zone45", "strength", "steps", "vo2max", "restingHr", "leanMass", "fatMass"];
 
 /** Healthspan `/health/healthspan` for the ISO week containing `day` (spec §7.7). Updated weekly. */
 /** VO2max's source line (version 19 blends run readings with daily estimates by count). */
@@ -257,11 +266,12 @@ export async function getHealthspan(day: string, ctx: QueryCtx): Promise<Healths
   const contributors: HealthspanContributor[] = HS_ORDER.map((key) => {
     const meta = HS_META[key];
     const c = contributions.find((x) => x.key === key);
-    const display = (v: number) => (key === "sri" ? Math.max(0, v) : key === "leanMass" && h2 ? v * h2 : v);
+    // Scored on fat mass for your height; shown as the body fat % that is at your lean mass.
+    const lean = contributions.find((x) => x.key === "leanMass")?.value;
+    const display = (v: number) => (key === "sri" ? Math.max(0, v) : key === "leanMass" && h2 ? v * h2 : key === "fatMass" && lean ? (100 * v) / (v + lean) : v);
     // Strength's years count from none (version 68), but the mark to aim for is the curve's best point.
     const target = key === "strength" ? STRENGTH_TARGET : c ? display(c.reference) : 0;
-    // Since scoring version 14 a missing input counts as a typical person of your age (`estimated`), and steps and
-    // zones 1–3 count once, the larger shortfall (`overlapped`).
+    // Since scoring version 14 a missing input counts as a typical person of your age (`estimated`).
     const measured = c && !c.estimated ? c : undefined;
     const caption =
       key === "vo2max" && measured && hs?.reason === null && hs.vo2maxSource
@@ -270,15 +280,11 @@ export async function getHealthspan(day: string, ctx: QueryCtx): Promise<Healths
           ? "Not logged: log strength workouts in Fitbit to count them."
           : c?.strengthLogs != null && c.strengthLogs < STRENGTH_FULL_LOGS
             ? `Based on ${c.strengthLogs} logged strength ${c.strengthLogs === 1 ? "workout" : "workouts"} in 6 months: it counts more fully as you log more.`
-          : key === "leanMass" && !measured
+          : (key === "leanMass" || key === "fatMass") && !measured
           ? "Not measured: counted as typical for your age. Add weight and body fat in Fitbit."
           : c?.estimated
             ? "Not measured: counted as typical for your age."
-            : c?.overlapped
-              ? key === "steps"
-                ? "Counted once with heart rate zones 1-3, the larger shortfall."
-                : "Counted once with steps, the larger shortfall."
-              : undefined;
+            : undefined;
     // A typical person's shortfall still moves Pulse Age: say by how much, or the rows don't explain the total.
     const typicalYears = c?.estimated && Math.abs(c.years) >= 0.05 ? ` That ${c.years > 0 ? "adds" : "takes off"} ${Math.abs(c.years).toFixed(1)}\u00a0years.` : "";
     const domain: [number, number] = key === "leanMass" && measured ? [target * 0.75, target * 1.25] : meta.domain;

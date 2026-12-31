@@ -21,7 +21,7 @@ const INFO = {
   title: "About Healthspan",
   body: (
     <p>
-      {AGE_LABEL} estimates how old your body behaves, from nine habits and vitals measured over the last 6 months. Pace of Aging compares your last 30
+      {AGE_LABEL} estimates how old your body behaves, from ten habits and vitals measured over the last 6 months. Pace of Aging compares your last 30
       days with those 6 months: 1.0x means aging at the normal rate, below 1.0x slower, above 1.0x faster. Both are estimates for personal insight, not a
       medical assessment.
     </p>

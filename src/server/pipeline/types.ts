@@ -195,8 +195,14 @@ import type { StrainTarget } from "@/core/algorithms/strainTarget";
  *     run's VO2max gives way to daily estimates over 90 days, and a gap of up to 14 days keeps the load. Zone minutes are
  *     credited as in Strain. Strain Target's break follows your own rhythm. Sleep regularity stays on the clock when it
  *     changes. A session without sleep, lean mass in a wrong unit and report changes against under 4 days are left out.
+ * 76: Pulse Age's zones 1–3 follow Garcia 2023 (over 30 million people; a 2026 accelerometer study agrees): risk 0.69 at 150
+ *     min a week against none, where one smaller study of older adults gave 0.40. None at all adds 3.2 years, not 7.9.
+ * 77: Pulse Age: steps and zone time count half each (only the larger penalty counted, so cardio could earn nothing), zones 4–5
+ *     count double towards the 150 minutes, high body fat adds years, and it never reads under 18. Sleep is scored night by
+ *     night with naps, down to 3 h; steps down to 2,000 a day, and only on days counted whole. Impossible readings are left
+ *     out. Pace of Aging no longer takes a steady trend for usual variation, and needs half the change to move.
  */
-export const SCORING_VERSION = 75;
+export const SCORING_VERSION = 77;
 
 export type PipelineOptions = {
   /** Whose data: every read and write is scoped to this user. */

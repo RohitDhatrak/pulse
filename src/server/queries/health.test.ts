@@ -158,6 +158,25 @@ describe("getHealthspan (SCORING_VERSION 19)", () => {
     expect(c.years).toBe(0);
   });
 
+  it("body fat is shown as a percentage, its target an upper limit at your lean mass (version 77)", async () => {
+    const copy = await copyDb(db);
+    const shown = (await getHealthspan(today, ctxFor(copy))).asOf;
+    const at = and(eq(dailyScores.userId, USER), eq(dailyScores.day, shown));
+    const [row] = await copy.select({ h: dailyScores.healthspan }).from(dailyScores).where(at);
+    const h = row.h as { contributions: { key: string; years: number; estimated?: boolean; value: number }[] };
+    // Fat 9 and lean 21 kg/m²: 30 % body fat.
+    for (const [key, value, years] of [["leanMass", 21, -1.1], ["fatMass", 9, 1.1]] as const) {
+      const c = h.contributions.find((x) => x.key === key)!;
+      delete c.estimated;
+      Object.assign(c, { value, years });
+    }
+    await copy.update(dailyScores).set({ healthspan: h }).where(at);
+    const c = (await getHealthspan(today, ctxFor(copy))).contributors.find((x) => x.key === "fatMass")!;
+    expect(c).toMatchObject({ label: "Body fat", years: 1.1, higherIsBetter: false });
+    expect(c.metric.value).toBeCloseTo(30, 6);
+    expect(c.target).toBeCloseTo((100 * 7.3) / 28.3, 6);
+  });
+
   it("in the first two weeks it is calibrating, counting down the activity days left", async () => {
     const vm = await getHealthspan(dayAt(3), ctxFor(db));
     const [row] = await db.select({ h: dailyScores.healthspan }).from(dailyScores).where(and(eq(dailyScores.userId, USER), eq(dailyScores.day, vm.asOf)));

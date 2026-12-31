@@ -258,23 +258,24 @@ export const SCORE_DOCS: ScoreDoc[] = [
     sections: [
       {
         title: "What goes in",
-        paragraphs: ["Nine habits and vitals, averaged over 6\u00a0months, each against a reference: a person of your age and sex who meets health guidelines."],
+        paragraphs: ["Ten habits and vitals, averaged over 6\u00a0months, each against a reference: a person of your age and sex who meets health guidelines."],
         rows: [
           { term: "VO2 max", detail: "Fitbit’s daily estimate at half weight; each run’s VO2 max pulls it toward the run value and adds weight, so many runs count almost fully. Reference: the median for your age and sex." },
           { term: "Resting heart rate", detail: "Fitbit’s daily value from Google. Reference 60\u00a0bpm for men, 64 for women." },
-          { term: "Steps", detail: "Reference 8,000 a day, more steps count up to 10,000. From 55 to 65 both ease down by 2,000." },
-          { term: "Sleep hours", detail: "Reference 7.5\u00a0hours; 7\u00a0hours or more scores the same. Short sleep adds years; long sleep doesn’t." },
+          { term: "Steps", detail: "Reference 8,000 a day, more steps count up to 10,000. From 55 to 65 both ease down by 2,000. Days you wore Pulse for only part of are left out." },
+          { term: "Sleep hours", detail: "Reference 7.5\u00a0hours; 7\u00a0hours or more scores the same. Each night is scored on its own, naps included. Short sleep adds years; long sleep doesn’t." },
           { term: "Sleep consistency", detail: "Reference 81, the median in a large UK study." },
-          { term: "Heart rate zones 1-3", detail: "Time at 40-80% of your heart-rate reserve, on days you wore Pulse at least 10\u00a0hours awake. Reference 150\u00a0minutes a week." },
-          { term: "Heart rate zones 4-5", detail: "Time at 80% of your heart-rate reserve and above, on the same days. Reference 15\u00a0minutes a week." },
+          { term: "Heart rate zones 1-5", detail: "Time from 40% of your heart-rate reserve up, on days you wore Pulse at least 10\u00a0hours awake. Minutes in zones 4-5 count double. Reference 150\u00a0minutes a week." },
+          { term: "Heart rate zones 4-5", detail: "Time at 80% of your heart-rate reserve and above, on the same days: what hard minutes add beyond your total. Reference 15\u00a0minutes a week." },
           { term: "Strength activity", detail: "Logged strength workouts. It can only take years off: most adults do none, so none counts as zero. The most comes at 40\u00a0minutes a week; more adds nothing. It counts more fully the more workouts you log (a single one counts for little)." },
           { term: "Lean body mass", detail: "Fat-free mass for your height. Needs weight, body fat and height; without them it counts as typical for your age." },
+          { term: "Body fat", detail: "Fat mass for your height, from the same measurements. It adds years above about 28% body fat for most men and 32% for most women; lower is neutral." },
         ],
       },
       {
         title: "How it is weighted",
         paragraphs: [
-          "Each input maps to a change in mortality risk from a published study. The changes are added, shrunk by 25% for overlap, and turned into years on the rule that mortality risk doubles about every 8\u00a0years. Activity is scored week by week (every 7-day stretch) and averaged, so a few inactive weeks show up straight away. A missing input counts as a typical person of your age and sex. Steps and time in zones 1-3 both measure how active you are, so when both fall short only the larger shortfall counts. A resting heart rate of 70\u00a0bpm, all else at reference, adds about 0.75\u00a0years.",
+          "Each input maps to a change in mortality risk from a published study. The changes are added, shrunk by 25% for overlap, and turned into years on the rule that mortality risk doubles about every 8\u00a0years. Activity is scored week by week (every 7-day stretch) and averaged, so a few inactive weeks show up straight away. A missing input counts as a typical person of your age and sex. Steps and time in zones both measure how active you are, so each counts half. A resting heart rate of 70\u00a0bpm, all else at reference, adds about 0.75\u00a0years.",
           "Pace of Aging repeats this for your last 30\u00a0days: 1 + (30-day years − 6-month years) ÷ 5. Only the part of the change beyond your own usual month-to-month variation counts, so ordinary ups and downs read as 1.0x and a new habit takes about a month to show. Activity only counts in it with 14 or more of those days worn 10\u00a0hours or more while awake, and a partly worn month counts for less, so a few days of wear can’t swing it.",
         ],
       },
@@ -282,7 +283,7 @@ export const SCORE_DOCS: ScoreDoc[] = [
         title: "What the bands mean",
         rows: [
           { term: "Younger than your age", detail: "Your inputs beat the reference on balance." },
-          { term: "Older than your age", detail: "They fall short of the guidelines on balance. Most people start a few years older." },
+          { term: "Older than your age", detail: "They fall short of the guidelines on balance. Most people start a year or two older." },
           { term: "Pace below 1.0x", detail: "Your last 30\u00a0days look younger than your 6\u00a0months." },
           { term: "Pace above 1.0x", detail: "They look older. Pace runs from −1.0x to 3.0x." },
         ],
@@ -290,7 +291,7 @@ export const SCORE_DOCS: ScoreDoc[] = [
       {
         title: "Limits",
         paragraphs: [
-          "Time in zones is counted by Pulse from your heart rate, on the same five zones as Strain. Pulse Age appears after 14\u00a0days with activity data, needs 5 of the 9 inputs, is Provisional until 20\u00a0days have data, stays within 15\u00a0years of your age and updates weekly. Pace of Aging is provisional until your data spans 6\u00a0months. Both rest on population studies, not a clinical test of your body.",
+          "Time in zones is counted by Pulse from your heart rate, on the same five zones as Strain. Pulse Age appears after 14\u00a0days with activity data, needs at least 5 of the inputs, is Provisional until 20\u00a0days have data, stays within 15\u00a0years of your age, never reads below 18 and updates weekly. Pace of Aging is provisional until your data spans 6\u00a0months. Both rest on population studies, not a clinical test of your body.",
         ],
       },
     ],

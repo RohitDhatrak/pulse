@@ -734,16 +734,21 @@ export function awakeWornMin(data: Data, d: Day): number {
 }
 
 export function scoreHealthspan(data: Data, f: Fold, d: Day, sleep: SleepRow, opts: PipelineOptions): HealthspanRow {
-  const { day, dm, main, s1 } = d;
+  const { day, dm, s1 } = d;
   const strengthMin = (data.exercisesByDay.get(day) ?? [])
     .filter((e) => STRENGTH_TYPES.test(e.type))
     .reduce((a, e) => a + (e.endTs - e.startTs) / 60, 0);
   // Zone and strength minutes are measured only on a day mostly worn while awake (version 19). Any heart rate used to
   // do, so a night-only day read as "no exercise" and added up to 2 years.
   const active = awakeWornMin(data, d) >= healthspanWornAwakeMin;
+  const past = day !== data.days.at(-1);
+  // Steps need the whole day (version 77): with the band off by day they are what little it saw, and read as inactivity (up to
+  // 3.8 years). A past day without any heart rate keeps its steps: they came from a phone, which counted the whole day.
+  const fromPhone = past && s1.hrMinutesAm + s1.hrMinutesPm === 0 && (dm?.steps ?? 0) > 0;
   f.hsRows.push({
     day,
-    sleepHours: main ? main.asleepMin / 60 : null,
+    // With the naps since the night before, as sleep debt counts them (version 77; it was the main sleep alone).
+    sleepHours: sleep.creditedMin != null ? sleep.creditedMin / 60 : null,
     sri: sleep.sri,
     // Time in Pulse's own zones (heart-rate reserve, as Strain and the zone charts count them): zones 1-3, zones 4-5.
     zone13Min: active ? (s1.zoneSeconds[0] + s1.zoneSeconds[1] + s1.zoneSeconds[2]) / 60 : null,
@@ -752,8 +757,8 @@ export function scoreHealthspan(data: Data, f: Fold, d: Day, sleep: SleepRow, op
     // It had been 0 only on an active day while a logged one always counted, so leaving out lightly worn rest days
     // inflated the weekly mean (30 min/week read 50 at half wear). Today, still in progress, stays unknown until it
     // is active or has a log, so the morning isn't a zero day before tonight's session.
-    strengthMin: strengthMin > 0 ? strengthMin : active || day !== data.days.at(-1) ? 0 : null,
-    steps: dm?.steps ?? null,
+    strengthMin: strengthMin > 0 ? strengthMin : active || past ? 0 : null,
+    steps: active || fromPhone ? (dm?.steps ?? null) : null,
     vo2maxRun: dm?.vo2maxRun ?? null,
     vo2maxDaily: dm?.vo2maxDaily ?? null,
     restingHr: dm?.rhrBpm ?? null,

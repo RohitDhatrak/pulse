@@ -32,6 +32,7 @@ const SHOW: Record<string, { format: FormatKey; unit?: string; scale?: number }>
   vo2max: { format: "decimal1", unit: "ml/kg/min" },
   restingHr: { format: "int", unit: "bpm" },
   leanMass: { format: "decimal1", unit: "kg" },
+  fatMass: { format: "int", unit: "%" },
 }
 
 const withUnit = (text: string, unit?: string) => (unit ? `${text}${isSymbolUnit(unit) ? "" : NBSP}${unit}` : text)

@@ -22,9 +22,11 @@ const profile: HealthspanProfile = { age: 35, sex: "male", heightCm: 180 };
 const ref = referenceProfile(35, "male");
 /** ln HR → years: the 0.75 shrink ÷ (ln 2 / 8). */
 const years = (lnHr: number) => (lnHr * 0.75) / (Math.LN2 / 8);
-/** Years for an input value against the reference (no weight, no cap). */
+/** Steps and zone time count half each (version 77). */
+const share = (key: HealthspanInput) => (key === "steps" || key === "zone13" ? healthspanConfig.activityShare : 1);
+/** Years for an input value against the reference (no VO2max or strength weight, no cap). */
 const yearsAt = (key: HealthspanInput, x: number, sex: Sex = "male", r = ref) =>
-  years(piecewiseLinear(curveFor(key, sex), x) - piecewiseLinear(curveFor(key, sex), r[key]));
+  share(key) * years(piecewiseLinear(curveFor(key, sex), x) - piecewiseLinear(curveFor(key, sex), r[key]));
 /** VO2max weight with n run readings (version 19): 0.5 + 0.5 · n / (n + 3). */
 const runWeight = (n: number) => 0.5 + 0.5 * (n / (n + healthspanConfig.vo2maxRunPrior));
 
@@ -34,7 +36,8 @@ const refDayFor = (age: number, sex: Sex, heightCm: number): Omit<HealthspanDay,
   return {
     sleepHours: r.sleepHours,
     sri: r.sri,
-    zone13Min: r.zone13 / 7,
+    // 120 min in zones 1–3 and 15 in zones 4–5, which count double: 150 (version 77).
+    zone13Min: (r.zone13 - healthspanConfig.vigorousFactor * r.zone45) / 7,
     zone45Min: r.zone45 / 7,
     strengthMin: r.strength / 7,
     steps: r.steps,
@@ -85,6 +88,7 @@ describe("the reference: a person who meets health guidelines (SCORING_VERSION 1
       zone45: 15,
       strength: 0, // none, what most adults do (version 68; was 40, the curve's best point)
       leanMass: 18.9,
+      fatMass: 7.3, // Sedlmeier 2021's own reference (version 77)
     });
     const f = referenceProfile(35, "female");
     expect([f.vo2max, f.restingHr, f.leanMass]).toEqual([30.2, 64, 15.4]);
@@ -119,6 +123,8 @@ describe("the reference: a person who meets health guidelines (SCORING_VERSION 1
   });
 });
 
+const p40: HealthspanProfile = { age: 40, sex: "male", heightCm: 178 };
+
 describe("each input", () => {
   it("higher resting HR raises it: +10 bpm is ln 1.09; women are measured against 64", () => {
     expect(run(series(180, () => ({ restingHr: 70 }))).deltaYears).toBeCloseTo(years(Math.log(1.09)), 10);
@@ -132,7 +138,7 @@ describe("each input", () => {
     const at = (s: number) => term(run(series(180, () => ({ steps: s }))), "steps").years;
     expect(at(8000)).toBeCloseTo(0, 10);
     expect(at(10000)).toBeCloseTo(yearsAt("steps", 10000), 10);
-    expect(at(10000)).toBeLessThan(-0.5); // version 18: steps could never subtract
+    expect(at(10000)).toBeLessThan(-0.4); // version 18: steps could never subtract; half weight since version 77
     expect(at(15000)).toBeCloseTo(at(10000), 10);
     expect(at(5000)).toBeGreaterThan(0);
   });
@@ -147,9 +153,58 @@ describe("each input", () => {
     expect(at(20)).toBeGreaterThan(at(40));
   });
 
+  it("very few steps keep costing: 2,000 scores worse than 3,500, flat below (version 76: 500 and 3,500 alike)", () => {
+    const at = (s: number) => term(run(series(180, () => ({ steps: s }))), "steps").years;
+    expect(at(2000)).toBeGreaterThan(at(3500) + 0.5);
+    expect(at(500)).toBeCloseTo(at(2000), 10);
+    // Jayedi 2022: 0.88 per 1,000 steps.
+    expect(at(2500) - at(3500)).toBeCloseTo(-0.5 * years(Math.log(0.88)), 10);
+  });
+
   it("sleep: no long-sleep penalty; short sleep unchanged", () => {
     for (const h of [7, 7.5, 8, 9, 10]) expect(term(run(series(180, () => ({ sleepHours: h }))), "sleepHours").years).toBeCloseTo(0, 10);
     expect(term(run(series(180, () => ({ sleepHours: 5 }))), "sleepHours").years).toBeCloseTo(years(Math.log(1.12)), 10);
+  });
+
+  it("sleep is scored night by night, and keeps costing down to 3 h (version 77)", () => {
+    const at = (h: (ago: number) => number) => term(run(series(180, (ago) => ({ sleepHours: h(ago) }))), "sleepHours");
+    // 5 and 9 h in turn: half the nights are short. Version 76 scored their mean, 7 h, as perfect.
+    const swings = at((ago) => (ago % 2 ? 5 : 9));
+    expect(swings.years).toBeCloseTo(years(Math.log(1.12)) / 2, 10);
+    expect(swings.value).toBeCloseTo(7, 10); // the displayed value is still the mean
+    // Yin 2017: 1.06 per hour lost.
+    expect(at(() => 3).years - at(() => 5).years).toBeCloseTo(years(2 * Math.log(1.06)), 10);
+    expect(at(() => 1).years).toBeCloseTo(at(() => 3).years, 10);
+  });
+
+  it("body fat adds years above the study's reference and is neutral below (version 77)", () => {
+    // 178 cm; kg and body fat % → lean and fat terms.
+    const body = (weightKg: number, bodyFatPct: number) => {
+      const r = run(series(180, () => ({ weightKg, bodyFatPct }), () => refDayFor(40, "male", 178)), p40);
+      return { r, fat: term(r, "fatMass"), lean: term(r, "leanMass") };
+    };
+    const obese = body(127, 42); // BMI 40
+    expect(obese.lean.years).toBeLessThan(-1);
+    expect(obese.fat.years).toBeCloseTo(years(Math.log(1.56)), 10); // past the study's span: its last point
+    expect(obese.r.deltaYears).toBeGreaterThan(2); // version 76: 1.5 years younger
+    expect(body(75, 20).fat.years).toBeCloseTo(0, 10);
+    expect(body(75, 8).fat.years).toBeCloseTo(0, 10);
+    // More fat at the same lean mass is never better.
+    let prev = -Infinity;
+    for (const fat of [15, 25, 30, 35, 40, 45]) {
+      const y = body(62 / (1 - fat / 100), fat).r.deltaYears;
+      expect(y).toBeGreaterThanOrEqual(prev - 1e-9);
+      prev = y;
+    }
+  });
+
+  it("impossible readings count as no data (version 77: a VO2max of 0 added 5 years)", () => {
+    const base = run(series(180)).deltaYears;
+    for (const bad of [{ vo2maxDaily: 0 }, { restingHr: 0 }, { steps: -5 }, { sleepHours: 30 }, { restingHr: Number.NaN }, { zone13Min: 5000 }]) {
+      // On every third day only: the rest still measure the input.
+      expect(run(series(180, (ago) => (ago % 3 ? {} : bad))).deltaYears).toBeCloseTo(base, 10);
+    }
+    expect(term(run(series(180, () => ({ vo2maxDaily: 0 }))), "vo2max").estimated).toBe(true);
   });
 
   it("SRI keeps rising in risk below 65 down to 50, then flat (version 18: flat below 65.1)", () => {
@@ -264,10 +319,37 @@ describe("VO2max: run readings blended with daily estimates by count (SCORING_VE
   });
 });
 
+describe("zones 1–3 follow Garcia 2023 (SCORING_VERSION 76)", () => {
+  const hr = (min: number) => Math.exp(piecewiseLinear(curves.zone13, min));
+
+  it("all-cause mortality against none: 0.77 at 75, 0.69 at 150 and 0.66 at 300 min/week, flat above", () => {
+    expect([0, 75, 150, 300, 600].map((m) => +hr(m).toFixed(4))).toEqual([1, 0.77, 0.69, 0.66, 0.66]);
+  });
+
+  it("150 min/week is within the 0.67–0.72 of 147,414 people with accelerometers (version 75: 0.40)", () => {
+    expect(hr(150)).toBeGreaterThanOrEqual(0.67);
+    expect(hr(150)).toBeLessThanOrEqual(0.72);
+  });
+
+  it("no zone time is worth 3.2 years, half of it counted beside steps (version 77; version 75: 7.9)", () => {
+    expect(years(-Math.log(0.69))).toBeCloseTo(3.21, 2);
+    expect(term(run(series(180, () => ({ zone13Min: 0, zone45Min: 0 }))), "zone13").years).toBeCloseTo(years(-Math.log(0.69)) / 2, 10);
+  });
+
+  it("zones 4–5 count double towards the 150: 75 vigorous minutes equal 150 moderate (WHO; version 77)", () => {
+    const at = (z13: number, z45: number) => run(series(180, () => ({ zone13Min: z13 / 7, zone45Min: z45 / 7 })));
+    expect(term(at(0, 75), "zone13").years).toBeCloseTo(0, 10);
+    expect(term(at(0, 75), "zone13").value).toBeCloseTo(150, 10);
+    expect(term(at(50, 50), "zone13").years).toBeCloseTo(term(at(150, 0), "zone13").years, 10);
+    // Version 76: 75 vigorous minutes read 2 years older than 150 moderate ones.
+    expect(at(0, 75).deltaYears).toBeLessThan(at(150, 0).deltaYears);
+  });
+});
+
 describe("activity on rolling 7-day windows (SCORING_VERSION 19)", () => {
   it("a hand-computed 14-day case: the curve is applied per window, then averaged", () => {
     // Days 1–7: no zone time; days 8–14: 150 min/week. Windows end on days 4–14 (≥ 4 days each).
-    const days = series(14, (ago) => ({ zone13Min: ago < 7 ? 150 / 7 : 0 }));
+    const days = series(14, (ago) => ({ zone13Min: ago < 7 ? 150 / 7 : 0, zone45Min: 0 }));
     const r = run(days);
     const lnAt = (w: number) => piecewiseLinear(curves.zone13, w) - piecewiseLinear(curves.zone13, healthspanConfig.reference.zone13);
     const windows: number[] = [];
@@ -278,7 +360,7 @@ describe("activity on rolling 7-day windows (SCORING_VERSION 19)", () => {
       windows.push(lnAt(weekly));
     }
     expect(windows).toHaveLength(11);
-    expect(term(r, "zone13").years).toBeCloseTo(years(windows.reduce((a, b) => a + b, 0) / windows.length), 10);
+    expect(term(r, "zone13").years).toBeCloseTo(0.5 * years(windows.reduce((a, b) => a + b, 0) / windows.length), 10);
     // The 14-day mean (75 min/week) through the curve, as version 18 did, is smaller: one bad week counts more now.
     expect(term(r, "zone13").years).toBeGreaterThan(yearsAt("zone13", 75));
     expect(term(r, "zone13").value).toBeCloseTo(75, 10); // the displayed value is still the mean
@@ -291,14 +373,14 @@ describe("activity on rolling 7-day windows (SCORING_VERSION 19)", () => {
   });
 
   it("alternating 300 / 0 weeks score worse than a steady 150", () => {
-    const steady = term(run(series(182, () => ({ zone13Min: 150 / 7 }))), "zone13").years;
-    const swings = term(run(series(182, (ago) => ({ zone13Min: Math.floor(ago / 7) % 2 ? 0 : 300 / 7 }))), "zone13").years;
-    expect(swings).toBeGreaterThan(steady + 0.5);
+    const steady = term(run(series(182, () => ({ zone13Min: 150 / 7, zone45Min: 0 }))), "zone13").years;
+    const swings = term(run(series(182, (ago) => ({ zone13Min: Math.floor(ago / 7) % 2 ? 0 : 300 / 7, zone45Min: 0 }))), "zone13").years;
+    expect(swings).toBeGreaterThan(steady + 0.25); // half weight since version 77
   });
 
   it("windows with fewer than 4 days of data are skipped; with none, the plain mean is used", () => {
     // Data on 3 days of every 7: no window qualifies.
-    const r = run(series(180, (ago) => ({ zone13Min: ago % 7 < 3 ? 50 / 3 : null })));
+    const r = run(series(180, (ago) => ({ zone13Min: ago % 7 < 3 ? 50 / 3 : null, zone45Min: 0 })));
     // The mean over days with data, × 7: 116.7 min/week.
     expect(term(r, "zone13").years).toBeCloseTo(yearsAt("zone13", (50 / 3) * 7), 10);
   });
@@ -345,6 +427,16 @@ describe("gates", () => {
     expect(bad.deltaYears).toBe(15);
     expect(bad.pulseAge).toBe(50);
   });
+
+  it("never below 18, or your own age if you are younger (version 77: a very fit 18-year-old read 3.8)", () => {
+    const fit = { restingHr: 45, steps: 13000, zone13Min: 45, zone45Min: 20, strengthMin: 15, vo2maxDaily: 68, vo2maxRun: 68, sri: 92 };
+    const at = (age: number) => run(series(180, () => fit), { age, sex: "male", heightCm: null });
+    for (const [age, floor] of [[14, 14], [18, 18], [20, 18], [25, 18]]) {
+      expect(at(age).pulseAge).toBe(floor);
+      expect(at(age).deltaYears).toBe(floor - age);
+    }
+    expect(at(45).pulseAge).toBeCloseTo(30, 10); // the ±15 limit
+  });
 });
 
 describe("strength is unknown until a workout is logged (SCORING_VERSION 19)", () => {
@@ -381,40 +473,50 @@ describe("strength is unknown until a workout is logged (SCORING_VERSION 19)", (
 });
 
 describe("missing inputs count as a typical person", () => {
-  it("typical profile: FRIEND median VO2max, resting HR 65 / 68, 6,800 steps, 7 h, SRI 81, the reference elsewhere", () => {
+  it("typical profile: FRIEND median VO2max, resting HR 65 / 68, up to 6,800 steps, 7 h, SRI 81, the reference elsewhere", () => {
     for (const [age, sex] of [[35, "male"], [52, "female"], [71, "male"], [88, "female"]] as const) {
       const t = typicalProfile(age, sex);
       const r = referenceProfile(age, sex);
       expect(t.vo2max).toBeCloseTo(vo2maxAtPercentileExtended(age, sex, 50), 10);
-      expect([t.restingHr, t.steps, t.sleepHours, t.sri]).toEqual([sex === "male" ? 65 : 68, 6800, 7, 81]);
-      expect([t.zone13, t.zone45, t.strength, t.leanMass]).toEqual([r.zone13, r.zone45, r.strength, r.leanMass]);
+      expect([t.restingHr, t.steps, t.sleepHours, t.sri]).toEqual([sex === "male" ? 65 : 68, Math.min(6800, r.steps), 7, 81]);
+      expect([t.zone13, t.zone45, t.strength, t.leanMass, t.fatMass]).toEqual([r.zone13, r.zone45, r.strength, r.leanMass, r.fatMass]);
+    }
+  });
+
+  it("missing steps never take years off (version 76: −0.3 from age 65)", () => {
+    for (const age of [40, 60, 65, 70, 85]) {
+      const r = run(series(180, () => ({ steps: null }), () => refDayFor(age, "male", 180)), { age, sex: "male", heightCm: 180 });
+      expect(term(r, "steps").years).toBeGreaterThanOrEqual(0);
     }
   });
 
   it("each missing input adds exactly its typical value's years, and is marked estimated", () => {
     const r = run(series(180, () => ({ sri: null, sleepHours: null, restingHr: null })), { ...profile, heightCm: null });
-    expect(r.contributions.filter((c) => c.estimated).map((c) => c.key).sort()).toEqual(["leanMass", "restingHr", "sleepHours", "sri"]);
+    expect(r.contributions.filter((c) => c.estimated).map((c) => c.key).sort()).toEqual(["fatMass", "leanMass", "restingHr", "sleepHours", "sri"]);
     expect(term(r, "restingHr").years).toBeCloseTo(yearsAt("restingHr", 65), 10);
     expect(term(r, "sri").years).toBeCloseTo(0, 10); // 81 is the reference now
     expect(r.deltaYears).toBeCloseTo(yearsAt("restingHr", 65), 10);
   });
 });
 
-describe("steps and zones 1–3 count once", () => {
-  it("an inactive person (3,000 steps, no zone time) gets the larger penalty only", () => {
-    const r = run(series(180, () => ({ steps: 3000, zone13Min: 0 })));
-    const zones = yearsAt("zone13", 0);
-    const steps = yearsAt("steps", 3000);
-    expect(zones).toBeGreaterThan(steps);
-    expect(term(r, "zone13").years).toBeCloseTo(zones, 10);
-    expect(term(r, "steps")).toMatchObject({ years: 0, overlapped: true });
+describe("steps and zone time count half each (SCORING_VERSION 77)", () => {
+  const at = (steps: number, z13: number) => run(series(180, () => ({ steps, zone13Min: z13 / 7, zone45Min: 0 })));
+
+  it("an inactive person gets the average of the two shortfalls", () => {
+    const r = at(3000, 0);
+    expect(term(r, "steps").years).toBeCloseTo(yearsAt("steps", 3000), 10);
+    expect(term(r, "zone13").years).toBeCloseTo(yearsAt("zone13", 0), 10);
   });
 
-  it("a bonus is never dropped: only two penalties overlap", () => {
-    const r = run(series(180, () => ({ steps: 3000, zone13Min: 200 / 7 })));
-    expect(term(r, "zone13").years).toBeLessThan(0);
-    expect(term(r, "steps").years).toBeCloseTo(yearsAt("steps", 3000), 10);
-    expect(r.contributions.some((c) => c.overlapped)).toBe(false);
+  it("every bit of cardio counts, however few the steps (version 76: 0 and 149 min of cycling scored the same)", () => {
+    const years = [0, 75, 149, 300].map((z) => at(4000, z).deltaYears);
+    for (let i = 1; i < years.length; i++) expect(years[i]).toBeLessThan(years[i - 1] - 0.1);
+    expect(years[0] - years[2]).toBeGreaterThan(1.5);
+  });
+
+  it("every step counts, however little time in zones", () => {
+    const years = [2000, 4000, 7000, 10000].map((s) => at(s, 0).deltaYears);
+    for (let i = 1; i < years.length; i++) expect(years[i]).toBeLessThan(years[i - 1] - 0.1);
   });
 });
 
@@ -432,7 +534,7 @@ function raw<T>(f: () => T): T {
 /** Pace for a change in years after flat months: 18 earlier windows without spread, so only the default variation. */
 const paceAfterFlat = (change: number) => {
   const c = healthspanConfig;
-  const usual = Math.sqrt((c.paceNoisePrior * c.paceNoiseYears ** 2) / (17 + c.paceNoisePrior));
+  const usual = Math.sqrt((c.paceNoisePrior * c.paceNoiseYears ** 2) / (16 + c.paceNoisePrior));
   return 1 + (Math.sign(change) * Math.max(0, Math.abs(change) - c.paceNoiseK * usual)) / c.paceScaleYears;
 };
 
@@ -461,6 +563,15 @@ describe("Pace of Aging", () => {
       run(series(180, (ago) => ({ restingHr: ago < 30 ? 85 : 60 + (Math.floor(ago / 30) % 2 ? swing : -swing) }))).paceOfAging;
     expect(after(0)).toBeGreaterThan(after(8) + 0.03);
     expect(after(8)).toBeGreaterThanOrEqual(1);
+  });
+
+  it("a slow, steady change over six months shows, and isn't taken for usual variation (version 77; version 76: 0.96)", () => {
+    const line = (a: number, b: number) => (ago: number) => b + ((a - b) * ago) / 179;
+    const habits = { steps: [4000, 9000], zone13Min: [3, 23], restingHr: [68, 60], sleepHours: [6.3, 7.4], sri: [68, 82] } as const;
+    const change = (way: 1 | -1) =>
+      run(series(180, (ago) => Object.fromEntries(Object.entries(habits).map(([k, v]) => [k, way === 1 ? line(v[0], v[1])(ago) : line(v[1], v[0])(ago)])))).paceOfAging;
+    expect(change(1)).toBeLessThan(0.8);
+    expect(change(-1)).toBeGreaterThan(1.3);
   });
 
   it("Pulse Age doesn't depend on the variation settings", () => {
@@ -505,7 +616,8 @@ describe("dose-response curves", () => {
     }
   });
 
-  it("restingHr never lowers hazard as it rises; sleep falls to 7 h and is flat after", () => {
+  it("restingHr and fatMass never lower hazard as they rise; sleep falls to 7 h and is flat after", () => {
+    for (const { d } of sweep("fatMass", "male", 1, 20)) expect(d).toBeGreaterThanOrEqual(-1e-12);
     for (const { d } of sweep("restingHr", "male", 30, 120)) expect(d).toBeGreaterThanOrEqual(-1e-12);
     for (const { x, d } of sweep("sleepHours", "male", 3, 12)) {
       if (x <= 7.03) expect(d).toBeLessThanOrEqual(1e-12);
@@ -553,11 +665,10 @@ function noisyDay(epoch: number, h: Habits, r: ReturnType<typeof rng>): Healthsp
   }
   return d;
 }
-const p40: HealthspanProfile = { age: 40, sex: "male", heightCm: 178 };
 const pct = (xs: number[], p: number) => [...xs].sort((a, b) => a - b)[Math.floor((p / 100) * (xs.length - 1))];
 
 describe("simulations", () => {
-  it("population: median Δ +4…+8 at every age and sex, some younger, at most 1 % at the clamp (version 18: +10, 0% younger)", () => {
+  it("population: median Δ +0.75…+3 at every age and sex, 15–40 % younger, at most 1 % at the clamp (version 76: +2.2…+3.0, 75: +4…+8)", () => {
     for (const sex of ["male", "female"] as const) {
       for (const age of [25, 40, 55, 70, 85]) {
         const r = rng(age * 7 + (sex === "male" ? 1 : 2));
@@ -580,10 +691,10 @@ describe("simulations", () => {
           };
           ds.push(run(series(180, () => v), { age, sex, heightCm: null }).deltaYears);
         }
-        expect(pct(ds, 50)).toBeGreaterThan(4);
-        expect(pct(ds, 50)).toBeLessThan(8);
-        expect(ds.filter((d) => d < 0).length / ds.length).toBeGreaterThanOrEqual(0.03);
-        // No zone time at all costs about a year more since version 59 (reference 150), so the worst profiles reach it.
+        expect(pct(ds, 50)).toBeGreaterThan(0.75);
+        expect(pct(ds, 50)).toBeLessThan(3);
+        expect(ds.filter((d) => d < 0).length / ds.length).toBeGreaterThanOrEqual(0.15);
+        expect(ds.filter((d) => d < 0).length / ds.length).toBeLessThanOrEqual(0.4);
         expect(ds.filter((d) => Math.abs(d) >= 15).length / ds.length).toBeLessThanOrEqual(0.01);
       }
     }
@@ -594,7 +705,7 @@ describe("simulations", () => {
     const at = (pctl: number, h: Partial<HealthspanDay>) => run(series(180, () => ({ ...h, vo2maxDaily: vo2maxAtPercentile(40, "male", pctl) })), p40).deltaYears;
     expect(at(50, habits)).toBeLessThan(-2); // version 18: +1.3
     const couch = { restingHr: 72, steps: 3000, sleepHours: 6.6, sri: 72, zone13Min: 0, zone45Min: 0, strengthMin: 0 };
-    expect(at(25, { ...couch, strengthMin: 0 })).toBeGreaterThan(8);
+    expect(at(25, { ...couch, strengthMin: 0 })).toBeGreaterThan(7); // 7.9; 8.9 when only the larger activity penalty counted
   });
 
   it("the WHOOP white paper's example people land within 3.5 years of WHOOP's published values", () => {
@@ -638,13 +749,13 @@ describe("simulations", () => {
     expect(pct(gaps, 90)).toBeLessThan(1.5);
   });
 
-  it("a decline shows within a month: active → sedentary adds ≥ 1.5 years in 30 days (version 18: +0.3)", () => {
+  it("a decline shows within a month: active → sedentary adds ≥ 0.9 years in 30 days (version 75: 1.5, version 18: +0.3)", () => {
     const r = rng(9);
     const days = Array.from({ length: 216 }, (_, i) => noisyDay(today - 215 + i, i < 186 ? active : sedentary, r));
     const before = healthspan(days.slice(0, 186), p40, days[185].day)!.deltaYears;
     const after = healthspan(days, p40, asOf)!;
-    expect(after.deltaYears - before).toBeGreaterThanOrEqual(1.5);
-    expect(after.paceOfAging).toBeGreaterThan(2);
+    expect(after.deltaYears - before).toBeGreaterThanOrEqual(0.9);
+    expect(after.paceOfAging).toBeGreaterThan(1.8); // 1.93; version 75: over 2
   });
 
   it("stable habits: the largest daily change is under 0.06 years and Pace stays within 0.85–1.2", () => {
@@ -696,6 +807,18 @@ describe("Pace's 30-day activity (SCORING_VERSION 28)", () => {
     expect(restDay.paceActivityDays).toBe(1);
     expect(restDay.paceOfAging).toBeCloseTo(none.paceOfAging, 12);
     expect(workout.paceOfAging).toBeCloseTo(none.paceOfAging, 12);
+  });
+
+  it("one weigh-in in the month counts a quarter, not in full (version 77)", () => {
+    const term = (lnHazard: number, days: number) => ({ value: 0, lnHazard, days });
+    for (const [n, w] of [[1, 0.25], [3, 0.5], [30, 30 / 33]]) {
+      const out = paceActivity({ leanMass: term(0.1, 20), fatMass: term(0.2, 20) }, { leanMass: term(0.5, n), fatMass: term(-0.2, n) });
+      expect(out.leanMass!.lnHazard).toBeCloseTo(0.1 + w * 0.4, 12);
+      expect(out.fatMass!.lnHazard).toBeCloseTo(0.2 - w * 0.4, 12);
+    }
+    // Weighed most weeks, then once in the last month, with a reading 4 points of body fat off.
+    const days = series(180, (ago) => (ago === 3 ? { weightKg: 95, bodyFatPct: 26 } : ago > 30 && ago % 9 === 0 ? { weightKg: 95, bodyFatPct: 30 } : { weightKg: null, bodyFatPct: null }));
+    expect(run(days).paceOfAging).toBeCloseTo(1, 10);
   });
 
   it("13 worn days are still left out; at 14 the month counts", () => {
